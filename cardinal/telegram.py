@@ -5,7 +5,7 @@ from itertools import chain
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 from uuid import uuid4
 
 
@@ -31,23 +31,27 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 class Telegram:
-    def __init__(self, base, token):
+    def __init__(self, base, token, *, private_http_endpoint=None):
         if not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", token):
             raise ValueError("Set CARDINAL_TELEGRAM_TOKEN to the BotFather token.")
         url = urlsplit(base)
+        private_http = (base == private_http_endpoint and url.scheme == "http"
+                        and url.port and url.path in {"", "/"})
         if (url.scheme not in {"http", "https"} or not url.hostname or url.username
                 or url.password or url.query or url.fragment or
-                (url.scheme == "http" and url.hostname not in {"localhost", "127.0.0.1", "::1"})):
-            raise ValueError("Configure an HTTPS Bot API or a loopback HTTP endpoint.")
+                (url.scheme == "http" and not private_http
+                 and url.hostname not in {"localhost", "127.0.0.1", "::1"})):
+            raise ValueError("Use HTTPS, loopback HTTP, or the explicitly configured private Bot API endpoint.")
         self.base = base.rstrip("/")
         self.cloud = url.hostname == "api.telegram.org"
         self.token = token
-        self.opener = build_opener(NoRedirect())
+        self.opener = build_opener(ProxyHandler({}), NoRedirect()) if private_http else build_opener(NoRedirect())
 
     @classmethod
     def from_env(cls):
         return cls(os.environ.get("CARDINAL_TELEGRAM_API", CLOUD_ENDPOINT),
-                   os.environ.get("CARDINAL_TELEGRAM_TOKEN", ""))
+                   os.environ.get("CARDINAL_TELEGRAM_TOKEN", ""),
+                   private_http_endpoint=os.environ.get("CARDINAL_TELEGRAM_PRIVATE_HTTP"))
 
     def call(self, method, **payload):
         return self._request(method, json.dumps(payload).encode("utf-8"),

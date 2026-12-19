@@ -1,7 +1,8 @@
 import psycopg
 
-from .jobs import enqueue
-from .telegram import Telegram, TelegramRejected, TelegramUncertain
+from ..catalog.availability import deletion_requested
+from ...jobs import enqueue
+from ...telegram import TelegramRejected, TelegramUncertain
 
 
 DELETE_DELAY = 60
@@ -23,21 +24,21 @@ def finish(connection, request_id, message_id=None, *, unknown=False, delay=DELE
                     {"chat_id": row[0], "message_id": message_id}, delay=delay)
 
 
-def deliver(connection, api, request_id, user_id, episode_id, height):
+def deliver(connection, copy_message, request_id, user_id, episode_id, height):
     row = connection.execute("SELECT anime_id FROM episodes WHERE id=%s", (episode_id,)).fetchone()
     if not row:
         return "unavailable"
     anime_id = row[0]
     connection.execute("SELECT pg_advisory_lock_shared(-%s::bigint)", (anime_id,))
     try:
-        if connection.execute("SELECT 1 FROM anime_deletions WHERE anime_id=%s", (anime_id,)).fetchone():
+        if deletion_requested(connection, anime_id):
             return "unavailable"
-        return _deliver(connection, api, request_id, user_id, episode_id, height)
+        return _deliver(connection, copy_message, request_id, user_id, episode_id, height)
     finally:
         connection.execute("SELECT pg_advisory_unlock_shared(-%s::bigint)", (anime_id,))
 
 
-def _deliver(connection, api, request_id, user_id, episode_id, height):
+def _deliver(connection, copy_message, request_id, user_id, episode_id, height):
     with connection.transaction():
         connection.execute("INSERT INTO users (telegram_id) VALUES (%s) ON CONFLICT DO NOTHING",
                            (user_id,))
@@ -66,7 +67,7 @@ def _deliver(connection, api, request_id, user_id, episode_id, height):
             return "no_trial"
     archive_chat, archive_message, episode_num = rendition
     try:
-        result = api.call("copyMessage", chat_id=user_id, from_chat_id=archive_chat,
+        result = copy_message(chat_id=user_id, from_chat_id=archive_chat,
                           message_id=archive_message, protect_content=True,
                           caption=f"قسمت {episode_num} | {height}p\nاین پیام پس از ۶۰ ثانیه حذف می‌شود.")
         message_id = result.get("message_id") if isinstance(result, dict) else None
@@ -91,13 +92,12 @@ def reconcile(settings, request_id, message_id):
         finish(connection, request_id, message_id, delay=0)
 
 
-def delete_delivery(payload, api=None):
+def delete_delivery(payload, delete_message):
     chat_id, message_id = payload["chat_id"], payload["message_id"]
     if chat_id <= 0 or message_id <= 0:
         raise ValueError("Only private delivery messages can be deleted.")
-    api = api if api is not None else Telegram.from_env()
     try:
-        if api.call("deleteMessage", chat_id=chat_id, message_id=message_id) is not True:
+        if delete_message(chat_id=chat_id, message_id=message_id) is not True:
             raise TelegramUncertain("Bot API did not confirm deletion.")
     except TelegramRejected as error:
         if not error.message_missing:

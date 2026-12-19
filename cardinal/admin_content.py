@@ -5,12 +5,14 @@ from pathlib import Path
 from flask import Blueprint, abort, flash, redirect, render_template, request, send_file, url_for
 from psycopg.rows import dict_row
 
+from .features.catalog.availability import active_title_sql, deletion_requested
 from .admin import change, connect, permitted
-from .anime_deletion import deletion_preview, request_deletion, retry_deletion
-from .catalog import MAX_LINKS, save_links
-from .covers import cover_path, store_cover
-from .intake import CATALOG_FIELDS, SEASONS, STATUSES, register, save_anime
-from .render import review
+from .features.catalog.deletion import deletion_preview, request_deletion, retry_deletion
+from .features.catalog.entries import MAX_LINKS, save_links
+from .features.catalog.covers import cover_path, store_cover
+from .features.catalog.metadata import CATALOG_FIELDS, SEASONS, STATUSES, save_anime
+from .features.localization.intake import register
+from .features.localization.render import review
 
 content = Blueprint("content", __name__, url_prefix="/content")
 VIDEO_SUFFIXES = {".mkv", ".mp4", ".mov", ".webm", ".m4v"}
@@ -57,15 +59,15 @@ def listing():
     state = request.args.get("state")
     state = state if state in {"review", "pending", "ready", "rejected"} else None
     with connect() as db:
-        animes = db.execute("""
+        animes = db.execute(f"""
             SELECT id,title_en FROM animes
-            WHERE NOT EXISTS (SELECT 1 FROM anime_deletions WHERE anime_id=animes.id) ORDER BY id DESC
+            WHERE {active_title_sql("animes.id")} ORDER BY id DESC
         """).fetchall()
-        episodes = db.execute("""
+        episodes = db.execute(f"""
             SELECT e.id,a.title_en,e.episode_num,e.render_status,e.published_at,e.intake_error IS NOT NULL
             FROM episodes e JOIN animes a ON a.id=e.anime_id
             WHERE (%s::text IS NULL OR e.render_status=%s)
-              AND NOT EXISTS (SELECT 1 FROM anime_deletions WHERE anime_id=a.id) ORDER BY e.id DESC
+              AND {active_title_sql("a.id")} ORDER BY e.id DESC
         """, (state, state)).fetchall()
         deletions = db.execute("""
             SELECT anime_id,title FROM anime_deletions WHERE completed_at IS NULL ORDER BY requested_at DESC
@@ -157,20 +159,20 @@ def anime(anime_id):
     values = {"glossary": {}}
     with connect() as db:
         if anime_id is not None:
-            if db.execute("SELECT 1 FROM anime_deletions WHERE anime_id=%s", (anime_id,)).fetchone():
+            if deletion_requested(db, anime_id):
                 return redirect(url_for("content.delete_anime", anime_id=anime_id))
             values = db.cursor(row_factory=dict_row).execute("""
                 SELECT *,coalesce(synopsis_en,synopsis) AS model_synopsis FROM animes WHERE id=%s
             """, (anime_id,)).fetchone()
             if values is None:
                 abort(404)
-        links = db.execute("""
-            SELECT target_anime_id,label FROM anime_links WHERE anime_id=%s
-            AND NOT EXISTS (SELECT 1 FROM anime_deletions WHERE anime_id=target_anime_id) ORDER BY position
+        links = db.execute(f"""
+            SELECT target_anime_id,label FROM anime_links l WHERE anime_id=%s
+            AND {active_title_sql("l.target_anime_id")} ORDER BY position
         """, (anime_id,)).fetchall()
-        targets = db.execute("""
+        targets = db.execute(f"""
             SELECT id,coalesce(title_fa,title_en) FROM animes WHERE id IS DISTINCT FROM %s
-            AND NOT EXISTS (SELECT 1 FROM anime_deletions WHERE anime_id=animes.id) ORDER BY id DESC
+            AND {active_title_sql("animes.id")} ORDER BY id DESC
         """, (anime_id,)).fetchall()
     links += [(None, "")] * min(2, MAX_LINKS - len(links))
     return render_template("anime.html", values=values, anime_id=anime_id,
@@ -181,9 +183,9 @@ def anime(anime_id):
 @permitted("content")
 def anime_cover(anime_id):
     with connect() as db:
-        row = db.execute("""
+        row = db.execute(f"""
             SELECT cover_path FROM animes WHERE id=%s
-            AND NOT EXISTS (SELECT 1 FROM anime_deletions WHERE anime_id=animes.id)
+            AND {active_title_sql("animes.id")}
         """, (anime_id,)).fetchone()
     if not row or not row[0]:
         abort(404)
@@ -218,9 +220,9 @@ def intake():
 
 def intake_form(values=None):
     with connect() as db:
-        animes = db.execute("""
+        animes = db.execute(f"""
             SELECT id,title_en FROM animes
-            WHERE NOT EXISTS (SELECT 1 FROM anime_deletions WHERE anime_id=animes.id) ORDER BY id DESC
+            WHERE {active_title_sql("animes.id")} ORDER BY id DESC
         """).fetchall()
     return render_template("intake.html", animes=animes, files=inbox_files(), values=values or {})
 
@@ -229,12 +231,12 @@ def intake_form(values=None):
 @permitted("content")
 def episode(episode_id):
     with connect() as db:
-        info = db.execute("""
+        info = db.execute(f"""
             SELECT a.title_en,e.episode_num,e.render_status,e.extracted_ass IS NOT NULL,
                    e.translated_ass IS NOT NULL,e.proofread_ass IS NOT NULL,
                    e.intake_error,e.published_at FROM episodes e
             JOIN animes a ON a.id=e.anime_id WHERE e.id=%s
-            AND NOT EXISTS (SELECT 1 FROM anime_deletions WHERE anime_id=a.id)
+            AND {active_title_sql("a.id")}
         """, (episode_id,)).fetchone()
         files = dict(db.execute("SELECT height,local_path FROM renditions WHERE episode_id=%s",
                                 (episode_id,)))
@@ -279,10 +281,10 @@ def review_episode(episode_id):
 @permitted("content")
 def video(episode_id, height):
     with connect() as db:
-        row = db.execute("""
+        row = db.execute(f"""
             SELECT r.local_path FROM renditions r JOIN episodes e ON e.id=r.episode_id
             WHERE r.episode_id=%s AND r.height=%s
-            AND NOT EXISTS (SELECT 1 FROM anime_deletions WHERE anime_id=e.anime_id)
+            AND {active_title_sql("e.anime_id")}
         """, (episode_id, height)).fetchone()
     path = rendition_file(row[0]) if row else None
     if not path:

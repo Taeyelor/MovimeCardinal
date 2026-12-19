@@ -1,15 +1,9 @@
 import hashlib
-import json
-import os
-from datetime import timedelta, timezone
-from urllib.parse import urlsplit
-from urllib.request import Request, build_opener
+from datetime import timedelta
 
-import psycopg
 from psycopg.rows import dict_row
 
-from .jobs import enqueue
-from .telegram import NoRedirect, Telegram, TelegramRejected
+from ...jobs import enqueue
 
 
 BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
@@ -42,16 +36,11 @@ class SalesNotReady(ValueError):
     pass
 
 
-def sales_state(db, state="status"):
+def sales_state(db, state="status", *, integrations_configured=False):
     if state not in {"status", "on", "off"}:
         raise ValueError("Invalid sales state.")
     if state == "on":
-        import os
-
-        if not all(os.environ.get(key) for key in (
-            "CARDINAL_TRX_CHAIN_URL", "CARDINAL_TRX_GENESIS_HASH", "CARDINAL_TRX_START_HEIGHT",
-            "CARDINAL_TRX_WALLET_URL", "CARDINAL_TRX_WALLET_TOKEN"
-        )):
+        if not integrations_configured:
             raise SalesNotReady("Configure the TRON provider and wallet service before enabling sales.")
         synced = db.execute("""
             SELECT block_time >= clock_timestamp() - interval '5 minutes' FROM trx_chain_cursor
@@ -124,26 +113,9 @@ def reserve(db, order_id, fresh=None):
         return True
 
 
-def wallet_address(order_id):
-    url = os.environ["CARDINAL_TRX_WALLET_URL"]
-    parsed = urlsplit(url)
-    if (not parsed.hostname or parsed.username or parsed.password or parsed.fragment or parsed.query
-            or (parsed.scheme != "https" and not
-                (parsed.scheme == "http" and parsed.hostname in {"127.0.0.1", "localhost", "::1"}))):
-        raise ValueError("Wallet service requires HTTPS or loopback HTTP.")
-    key = f"cardinal-order-{order_id}"
-    request = Request(url, json.dumps({"reference": key}).encode(),
-                      {"Content-Type": "application/json", "Idempotency-Key": key,
-                       "Authorization": f"Bearer {os.environ['CARDINAL_TRX_WALLET_TOKEN']}"})
-    with build_opener(NoRedirect()).open(request, timeout=10) as response:
-        return validate_address(json.load(response)["address"])
-
-
-def prepare(settings, order_id, wallet=wallet_address):
-    with psycopg.connect(settings.database_url, autocommit=True) as db:
-        if not reserve(db, order_id) and not reserve(db, order_id, wallet(order_id)):
-            raise RuntimeError("No TRON address available.")
-        refresh(db, Telegram.from_env(), order_id)
+def prepare(db, order_id, allocate_address):
+    if not reserve(db, order_id) and not reserve(db, order_id, allocate_address(order_id)):
+        raise RuntimeError("No TRON address available.")
 
 
 def details(db, order_id, user_id=None):
@@ -158,55 +130,8 @@ def details(db, order_id, user_id=None):
         """, (order_id, user_id, user_id)).fetchone()
 
 
-def presentation(order):
-    state = order["state"]
-    order_id = order["id"]
-    text = f'سفارش {order_id} | {order["plan_name"]}\nمبلغ: {format_amount(order["amount_sun"])} TRX'
-    if state == "preparing":
-        return text + "\nآدرس در حال آماده‌سازی است.", "به‌روزرسانی"
-    if state == "paid":
-        excess = order["verified_sun"] - order["amount_sun"]
-        notice = f"\nمازاد برای بررسی: {format_amount(excess)} TRX" if excess > 0 and order["unsettled"] else ""
-        return text + "\nپرداخت ثبت شد و اشتراک فعال است." + notice, "وضعیت"
-    if state == "review":
-        short = order["amount_sun"] - order["verified_sun"]
-        notice = f"\nکسری تأییدشده: {format_amount(short)} TRX. برای روش تکمیل با پشتیبانی هماهنگ کنید." if 0 < short < order["amount_sun"] else ""
-        return text + "\nسفارش در حال بررسی است. فعلاً واریز نکنید." + notice, "وضعیت"
-    if state == "expired" or order.get("past_due"):
-        return text + "\nمهلت گذشته است. به آدرس قبلی واریز نکنید.", "بررسی وضعیت"
-    expires = order["expires_at"].astimezone(timezone.utc)
-    return (text + f'\nشبکه: TRON (TRX)\nآدرس: {order["address"]}\nمهلت: {expires:%Y-%m-%d %H:%M} UTC',
-            "پرداخت کردم")
-
-
-def refresh(db, api, order_id, user_id=None):
-    order = details(db, order_id, user_id)
-    if not order:
-        return
-    if order["expires_at"] is not None:
-        order["past_due"] = db.execute("SELECT clock_timestamp() >= %s", (order["expires_at"],)).fetchone()[0]
-    text, label = presentation(order)
-    payload = {"chat_id": order["telegram_id"], "text": text,
-               "reply_markup": {"inline_keyboard": [[{"text": label, "callback_data": f"trx:{order_id}"}]]}}
-    if order["message_id"] is not None:
-        try:
-            api.call("editMessageText", message_id=order["message_id"], **payload)
-        except TelegramRejected as error:
-            if not error.not_modified:
-                raise
-        return
-    result = api.call("sendMessage", **payload)
-    message_id = result.get("message_id") if isinstance(result, dict) else None
-    if type(message_id) is not int or message_id <= 0:
-        raise RuntimeError("Missing order message reference.")
-    db.execute("UPDATE trx_payment_orders SET message_id=%s WHERE id=%s AND message_id IS NULL",
-               (message_id, order_id))
-
-
-def expire(settings, order_id, api=None):
-    with psycopg.connect(settings.database_url, autocommit=True) as db:
-        db.execute("""
-            UPDATE trx_payment_orders SET state='expired'
-            WHERE id=%s AND state='open' AND expires_at <= clock_timestamp()
-        """, (order_id,))
-        refresh(db, api if api is not None else Telegram.from_env(), order_id)
+def expire(db, order_id):
+    db.execute("""
+        UPDATE trx_payment_orders SET state='expired'
+        WHERE id=%s AND state='open' AND expires_at <= clock_timestamp()
+    """, (order_id,))

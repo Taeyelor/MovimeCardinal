@@ -6,9 +6,10 @@ from flask import Blueprint, abort, current_app, flash, g, redirect, render_temp
 from itsdangerous import BadData, URLSafeTimedSerializer
 
 from .admin import change, connect, permitted
-from .subscription_grants import DURATION_ERROR, USER_NOT_FOUND, grant_dates, parse_grant_days, record_grant
-from .trx_chain import review_transfer
-from .trx_orders import SalesNotReady, add_plan, sales_state
+from .features.subscriptions.grants import DURATION_ERROR, USER_NOT_FOUND, grant_dates, parse_grant_days, record_grant
+from .features.subscriptions.providers import sales_integrations_configured
+from .features.subscriptions.trx_chain import review_transfer
+from .features.subscriptions.trx_orders import SalesNotReady, add_plan, sales_state
 
 subscriptions = Blueprint("subscriptions", __name__, url_prefix="/subscriptions")
 GRANT_CONFIRMATION_MAX_AGE = 15 * 60
@@ -116,7 +117,7 @@ def toggle_sales():
     state = request.form.get("state")
     if state not in {"on", "off"}:
         abort(400)
-    change(f"sales_{state}", "TRX", lambda db: sales_state(db, state),
+    change(f"sales_{state}", "TRX", lambda db: sales_state(db, state, integrations_configured=sales_integrations_configured()),
            lambda error: "تنظیمات سرویس TRON یا کیف پول کامل نیست یا پایش زنجیره به‌روز نیست."
            if isinstance(error, SalesNotReady) else "وضعیت فروش تغییر نکرد.")
     return redirect(url_for("subscriptions.sales"), code=303)

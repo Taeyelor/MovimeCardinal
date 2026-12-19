@@ -5,10 +5,11 @@ from urllib.parse import urlsplit
 import psycopg
 from psycopg.types.json import Jsonb
 
-from .jobs import enqueue
+from ...jobs import enqueue
 from .covers import NAME, root as cover_root
-from .publication import PUBLICATION_LOCK
-from .telegram import Telegram, TelegramRejected, TelegramUncertain
+from ...coordination import PUBLICATION_LOCK
+from .availability import deletion_requested
+from ...telegram import Telegram, TelegramRejected, TelegramUncertain
 
 
 class CleanupPending(RuntimeError):
@@ -37,7 +38,7 @@ def deletion_preview(db, anime_id):
 
 
 def request_deletion(db, anime_id):
-    if db.execute("SELECT 1 FROM anime_deletions WHERE anime_id=%s", (anime_id,)).fetchone():
+    if deletion_requested(db, anime_id):
         return anime_id
     if not db.execute("SELECT pg_try_advisory_xact_lock(%s)", (PUBLICATION_LOCK,)).fetchone()[0]:
         raise ValueError("عملیات انتشار در جریان است. پس از پایان دوباره تلاش کنید.")
@@ -51,7 +52,7 @@ def request_deletion(db, anime_id):
             ON CONFLICT (anime_id) DO NOTHING
         """, (anime_id, row[0]))
         enqueue(db, f"anime-delete:{anime_id}", "publication", "anime_delete", {"anime_id": anime_id})
-    elif not db.execute("SELECT 1 FROM anime_deletions WHERE anime_id=%s", (anime_id,)).fetchone():
+    elif not deletion_requested(db, anime_id):
         raise ValueError("انیمه پیدا نشد.")
     return anime_id
 

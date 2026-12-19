@@ -1,6 +1,8 @@
 from functools import wraps
+from ipaddress import ip_address
 from os import environ
 from uuid import UUID, uuid4
+from .features.catalog.availability import active_title_sql
 
 import psycopg
 from flask import Flask, abort, current_app, flash, g, redirect, render_template, request, session, url_for
@@ -89,7 +91,7 @@ def create_app(settings):
 
     @app.before_request
     def authenticated():
-        if request.endpoint in {"login", "static", None}:
+        if request.endpoint in {"login", "static", "readiness", None}:
             return
         token = session.get("operator_session")
         row = None
@@ -110,7 +112,7 @@ def create_app(settings):
     @app.url_value_preprocessor
     def allow_cover_upload(endpoint, values):
         if endpoint == "content.anime" and request.method == "POST":
-            from .covers import MAX_COVER_BYTES
+            from .features.catalog.covers import MAX_COVER_BYTES
             request.max_content_length = MAX_COVER_BYTES + 128 * 1024
 
     @app.after_request
@@ -126,7 +128,7 @@ def create_app(settings):
     @app.get("/")
     def home():
         queues = {}
-        active = "NOT EXISTS (SELECT 1 FROM anime_deletions d WHERE d.anime_id=episodes.anime_id)"
+        active = active_title_sql("episodes.anime_id")
         queries = {
             "content": f"SELECT count(*) FROM episodes WHERE render_status='review' AND {active}",
             "publish": f"""SELECT count(*) FROM episodes
@@ -191,6 +193,16 @@ def create_app(settings):
     app.register_blueprint(content)
     app.register_blueprint(publications)
     app.register_blueprint(subscriptions)
+
+    @app.get("/health/ready")
+    def readiness():
+        try:
+            with connect() as db:
+                db.execute("SELECT 1")
+        except psycopg.Error:
+            return "", 503
+        return "", 204
+
     return app
 
 
@@ -202,5 +214,7 @@ def serve(settings, port):
     from .db import check_database
 
     check_database(settings)
-    run(create_app(settings), host="127.0.0.1", port=port, max_request_body_size=128 * 1024,
-        trusted_proxy="127.0.0.1", trusted_proxy_headers={"x-forwarded-proto"})
+    proxy = str(ip_address(environ.get("CARDINAL_ADMIN_TRUSTED_PROXY", "127.0.0.1")))
+    run(create_app(settings), host=environ.get("CARDINAL_ADMIN_BIND", "127.0.0.1"),
+        port=port, max_request_body_size=128 * 1024,
+        trusted_proxy=proxy, trusted_proxy_headers={"x-forwarded-proto"})

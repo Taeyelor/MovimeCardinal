@@ -1,0 +1,8 @@
+**
+!Dockerfile
+!pyproject.toml
+!deploy/requirements.txt
+!cardinal/**/*.py
+!cardinal/migrations/*.sql
+!cardinal/admin_templates/*.html
+!cardinal/admin_static/*.css

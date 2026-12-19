@@ -1,11 +1,13 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from threading import Event, Thread
+from time import monotonic
 
 import psycopg
 from psycopg.types.json import Jsonb
 
 from .settings import Settings
+from .health import mark
 
 
 LEASE_SECONDS = 60
@@ -71,12 +73,18 @@ def finish(connection, job, error=None):
 
 def run_workers(settings: Settings, stopped: Event, handlers: dict) -> None:
     def run_lane(lane):
+        last_idle = float("-inf")
         while not stopped.is_set():
             with psycopg.connect(settings.database_url, connect_timeout=5) as connection:
                 job = claim(connection, lane)
             if not job:
+                if monotonic() - last_idle >= 5:
+                    mark(lane)
+                    last_idle = monotonic()
                 stopped.wait(0.25)
                 continue
+            started = monotonic()
+            mark(lane, started)
             completed = Event()
 
             def heartbeat():
@@ -84,6 +92,7 @@ def run_workers(settings: Settings, stopped: Event, handlers: dict) -> None:
                     with psycopg.connect(settings.database_url, connect_timeout=5) as connection:
                         if not renew(connection, job):
                             return
+                    mark(lane, started)
 
             lease = Thread(target=heartbeat, daemon=True)
             lease.start()
@@ -97,6 +106,7 @@ def run_workers(settings: Settings, stopped: Event, handlers: dict) -> None:
                 lease.join()
             with psycopg.connect(settings.database_url, connect_timeout=5) as connection:
                 finish(connection, job, error)
+            mark(lane)
 
     lanes = ("media", "timed", "publication") if "admin_publish" in handlers else ("media", "timed")
     with ThreadPoolExecutor(max_workers=len(lanes)) as pool:

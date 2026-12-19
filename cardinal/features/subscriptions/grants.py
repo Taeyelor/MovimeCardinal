@@ -1,6 +1,8 @@
 from datetime import date
 import re
 
+from .expiry import expiry_sql
+
 
 MAX_DAYS = date.max.toordinal() - 1
 DURATION_ERROR = "تعداد روز باید عدد صحیح مثبت باشد و تاریخ پایان از محدودهٔ سامانه خارج نشود."
@@ -24,11 +26,11 @@ def parse_grant_days(raw):
 def grant_dates(db, telegram_id, days):
     if type(days) is not int or not 0 < days <= MAX_DAYS:
         raise ValueError(DURATION_ERROR)
-    row = db.execute("""
+    row = db.execute(f"""
         WITH current_time_value AS MATERIALIZED (SELECT clock_timestamp() AS granted_at),
         candidate AS MATERIALIZED (
             SELECT granted_at,
-                greatest(sub_expires_at, granted_at) + make_interval(days => %s) AS expires_at
+                {expiry_sql(captured_clock=True)} AS expires_at
             FROM users CROSS JOIN current_time_value WHERE telegram_id=%s
         )
         SELECT granted_at, CASE

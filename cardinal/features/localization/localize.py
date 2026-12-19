@@ -5,7 +5,7 @@ from urllib.request import Request, urlopen
 
 import psycopg
 
-from .jobs import enqueue
+from ...jobs import enqueue
 
 
 BATCH_SIZE = 40

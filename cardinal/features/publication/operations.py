@@ -5,12 +5,13 @@ from pathlib import Path
 import psycopg
 from psycopg.types.json import Jsonb
 
-from .catalog import (CAPTION_LIMIT, MESSAGE_LIMIT, catalog_text, display_title,
+from ...coordination import PUBLICATION_LOCK
+from ..catalog.availability import active_title_sql
+from ..catalog.entries import (CAPTION_LIMIT, MESSAGE_LIMIT, catalog_text, display_title,
                       get_catalog, require_publication_links, text_chunks)
-from .covers import PLACEHOLDER, cover_path
-from .telegram import Telegram, TelegramRejected, TelegramUncertain
+from ..catalog.covers import PLACEHOLDER, cover_path
+from ...telegram import Telegram, TelegramRejected, TelegramUncertain
 
-PUBLICATION_LOCK = 670284105
 
 
 def catalog_destination():
@@ -182,16 +183,68 @@ def refresh_catalog(settings, anime_id, api=None):
                            (Jsonb(markup), key))
 
 
+def episode_for_publication(connection, episode_id, *, for_update=False):
+    lock = " FOR UPDATE" if for_update else ""
+    row = connection.execute(f"""
+        SELECT anime_id, episode_num, render_status, published_at
+        FROM episodes WHERE id = %s
+        AND {active_title_sql("episodes.anime_id")}{lock}
+    """, (episode_id,)).fetchone()
+    return row if row and row[2] == "ready" else None
+
+
+def check_renditions(connection, api, episode_id, renditions):
+    for height, path in renditions.items():
+        key = f"episode:{episode_id}:{height}"
+        existing = connection.execute("""
+            SELECT state FROM telegram_publications WHERE publication_key = %s
+        """, (key,)).fetchone()
+        if not existing:
+            try:
+                api.check_video(path)
+            except TelegramRejected as error:
+                raise TelegramRejected(f"{height}p: {error}") from None
+
+
+def archive_renditions(connection, api, archive, episode_id, episode_num, title, renditions):
+    for height, path in sorted(renditions.items()):
+        key = f"episode:{episode_id}:{height}"
+
+        def upload():
+            return api.upload_video(path, chat_id=archive,
+                            caption=f"{title[:240]} | {episode_num} | {height}p\n{key}",
+                            supports_streaming=True, disable_notification=True)
+
+        message_id = publish_once(connection, key, archive, upload)
+        connection.execute("""
+            UPDATE renditions SET archive_chat_id = %s, archive_message_id = %s
+            WHERE episode_id = %s AND height = %s
+        """, (archive, message_id, episode_id, height))
+
+
+def catalog_send(api, catalog, anime, anime_id, bot_name, channel_name, links):
+    photo = cover_path(anime["cover_path"]) if anime["cover_path"] else None
+    body, markup = catalog_post_payload(anime, anime_id, bot_name, channel_name, links, photo=bool(photo))
+
+    def send():
+        if photo:
+            return api.upload_photo(photo, chat_id=catalog, caption=body, reply_markup=markup)
+        return api.call("sendMessage", chat_id=catalog, text=body, reply_markup=markup)
+
+    return send, bool(photo), markup
+
+
+def remove_local_renditions(renditions):
+    for path in renditions.values():
+        Path(path).unlink(missing_ok=True)
+
+
 def _publish(settings, episode_id, *, keep_local, api=None):
     archive, catalog = destinations()
     api = api or Telegram.from_env()
     with psycopg.connect(settings.database_url, autocommit=True) as connection:
-        row = connection.execute("""
-            SELECT anime_id, episode_num, render_status, published_at
-            FROM episodes WHERE id = %s
-            AND NOT EXISTS (SELECT 1 FROM anime_deletions WHERE anime_id=episodes.anime_id)
-        """, (episode_id,)).fetchone()
-        if not row or row[2] != "ready":
+        row = episode_for_publication(connection, episode_id)
+        if not row:
             raise ValueError("Approve both renditions before publishing this episode.")
         if row[3] is not None:
             return
@@ -208,47 +261,20 @@ def _publish(settings, episode_id, *, keep_local, api=None):
         """, (episode_id,)))
         if set(renditions) != {720, 1080}:
             raise ValueError("Both renditions are required.")
-        for height, path in renditions.items():
-            key = f"episode:{episode_id}:{height}"
-            existing = connection.execute("""
-                SELECT state FROM telegram_publications WHERE publication_key = %s
-            """, (key,)).fetchone()
-            if not existing:
-                try:
-                    api.check_video(path)
-                except TelegramRejected as error:
-                    raise TelegramRejected(f"{height}p: {error}") from None
+        check_renditions(connection, api, episode_id, renditions)
         anime = get_catalog(connection, anime_id)
         title = display_title(anime)
         bot_name, channel_name = channel_identity(api, archive, catalog)
         if catalog_post is None:
-            photo_path = cover_path(anime["cover_path"]) if anime["cover_path"] else None
-            body, markup = catalog_post_payload(anime, anime_id, bot_name, channel_name, links, photo=bool(photo_path))
-
-            def send_catalog():
-                if photo_path:
-                    return api.upload_photo(photo_path, chat_id=catalog, caption=body, reply_markup=markup)
-                return api.call("sendMessage", chat_id=catalog, text=body, reply_markup=markup)
-
-        for height, path in sorted(renditions.items()):
-            key = f"episode:{episode_id}:{height}"
-
-            def upload():
-                return api.upload_video(path, chat_id=archive,
-                                caption=f"{title[:240]} | {episode_num} | {height}p\n{key}",
-                                supports_streaming=True, disable_notification=True)
-
-            message_id = publish_once(connection, key, archive, upload)
-            connection.execute("""
-                UPDATE renditions SET archive_chat_id = %s, archive_message_id = %s
-                WHERE episode_id = %s AND height = %s
-            """, (archive, message_id, episode_id, height))
+            send_catalog, has_photo, markup = catalog_send(
+                api, catalog, anime, anime_id, bot_name, channel_name, links,
+            )
+        archive_renditions(connection, api, archive, episode_id, episode_num, title, renditions)
         if catalog_post is None:
             publish_once(connection, f"anime:{anime_id}", catalog, send_catalog,
-                         has_photo=bool(photo_path), keyboard=markup)
+                         has_photo=has_photo, keyboard=markup)
         connection.execute("""
             UPDATE episodes SET published_at = now() WHERE id = %s AND published_at IS NULL
         """, (episode_id,))
         if not keep_local:
-            for path in renditions.values():
-                Path(path).unlink(missing_ok=True)
+            remove_local_renditions(renditions)

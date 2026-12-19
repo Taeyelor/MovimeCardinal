@@ -1,16 +1,12 @@
 import hashlib
-import json
 import logging
-import os
 import re
-from datetime import datetime, timedelta, timezone
-from urllib.parse import urlsplit
-from urllib.request import Request, build_opener
+from datetime import datetime, timezone
 
 import psycopg
 
-from .jobs import enqueue
-from .telegram import NoRedirect
+from ...jobs import enqueue
+from .expiry import extend_subscription
 from .trx_orders import BASE58
 
 
@@ -30,47 +26,6 @@ def encode_address(hex_address):
         number, remainder = divmod(number, 58)
         encoded = BASE58[remainder] + encoded
     return encoded
-
-
-class TronChain:
-    def __init__(self, base, genesis_hash, api_key=None):
-        url = urlsplit(base)
-        if (not url.hostname or url.username or url.password or url.fragment or url.query
-                or (url.scheme != "https" and not
-                    (url.scheme == "http" and url.hostname in {"127.0.0.1", "localhost", "::1"}))):
-            raise ValueError("TRON data service requires HTTPS or loopback HTTP.")
-        if not HASH.fullmatch(genesis_hash):
-            raise ValueError("Set the expected TRON genesis block ID.")
-        self.base = base.rstrip("/")
-        self.genesis_hash = genesis_hash
-        self.api_key = api_key
-        self.opener = build_opener(NoRedirect())
-
-    @classmethod
-    def from_env(cls):
-        return cls(os.environ["CARDINAL_TRX_CHAIN_URL"], os.environ["CARDINAL_TRX_GENESIS_HASH"],
-                   os.environ.get("CARDINAL_TRX_CHAIN_KEY"))
-
-    def call(self, method, payload):
-        headers = {"Content-Type": "application/json"}
-        if self.api_key:
-            headers["TRON-PRO-API-KEY"] = self.api_key
-        request = Request(f"{self.base}/walletsolidity/{method}", json.dumps(payload).encode(), headers)
-        with self.opener.open(request, timeout=12) as response:
-            return json.load(response)
-
-    def tip(self):
-        return read_block(self.call("getnowblock", {}))[0]
-
-    def block(self, height):
-        block = self.call("getblockbynum", {"num": height})
-        if read_block(block)[0] != height:
-            raise ValueError("Finalized block height did not match request.")
-        return block
-
-    def check_network(self):
-        if read_block(self.block(0))[1] != self.genesis_hash:
-            raise ValueError("TRON provider returned the wrong genesis block.")
 
 
 def read_block(block):
@@ -112,10 +67,7 @@ def activate(db, order_id):
     """, (order_id,)).fetchone()
     if db.execute("SELECT 1 FROM trx_activations WHERE order_id=%s", (order_id,)).fetchone():
         return False
-    expires = db.execute("""
-        UPDATE users SET sub_expires_at=greatest(sub_expires_at,clock_timestamp())+make_interval(days=>%s)
-        WHERE telegram_id=%s RETURNING sub_expires_at
-    """, (order[1], order[0])).fetchone()[0]
+    expires = extend_subscription(db, order[0], order[1])
     db.execute("INSERT INTO trx_activations (order_id,expires_at) VALUES (%s,%s)", (order_id, expires))
     db.execute("UPDATE trx_payment_orders SET state='paid' WHERE id=%s", (order_id,))
     notified(db, order_id, "paid")
@@ -263,11 +215,7 @@ def scan(db, chain, start_height, batch_size=30):
         db.execute("SELECT pg_advisory_unlock(%s)", (CHAIN_LOCK,))
 
 
-def run(settings, stopped):
-    if not os.environ.get("CARDINAL_TRX_CHAIN_URL"):
-        return
-    chain = TronChain.from_env()
-    start = int(os.environ["CARDINAL_TRX_START_HEIGHT"])
+def run(settings, stopped, chain, start_height):
     network_checked = False
     while not stopped.is_set():
         interval = 3
@@ -276,7 +224,7 @@ def run(settings, stopped):
                 chain.check_network()
                 network_checked = True
             with psycopg.connect(settings.database_url, autocommit=True) as db:
-                scan(db, chain, start)
+                scan(db, chain, start_height)
                 pending = db.execute("SELECT EXISTS(SELECT 1 FROM trx_checks)").fetchone()[0]
                 interval = 1 if pending else 3
         except Exception as error:

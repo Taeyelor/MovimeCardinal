@@ -8,7 +8,7 @@ from pathlib import Path
 
 import psycopg
 
-from .jobs import enqueue
+from ...jobs import enqueue
 
 
 PROFILES = {720: (1280, 26, "96k"), 1080: (1920, 24, "128k")}
@@ -126,7 +126,7 @@ def process(settings, episode_id, attempt=1):
 
 
 def review(connection, episode_id, action):
-    from .anime_access import active_episode
+    from ..catalog.availability import active_episode
 
     if not active_episode(connection, episode_id):
         raise RenderError("Episode is unavailable.")

@@ -123,13 +123,14 @@ def main() -> None:
     if args.command in {"trx-sales", "trx-add-plan", "trx-add-address", "trx-pending-review", "trx-review"}:
         import psycopg
 
-        from .trx_chain import review_transfer
-        from .trx_orders import add_plan, sales_state, validate_address
+        from .features.subscriptions.trx_chain import review_transfer
+        from .features.subscriptions.providers import sales_integrations_configured
+        from .features.subscriptions.trx_orders import add_plan, sales_state, validate_address
 
         try:
             with psycopg.connect(settings.database_url) as connection:
                 if args.command == "trx-sales":
-                    print("on" if sales_state(connection, args.state) else "off")
+                    print("on" if sales_state(connection, args.state, integrations_configured=sales_integrations_configured()) else "off")
                 elif args.command == "trx-add-plan":
                     print(add_plan(connection, args.name, args.amount_sun, args.duration_days))
                 elif args.command == "trx-add-address":
@@ -148,7 +149,7 @@ def main() -> None:
             parser.exit(2, f"{error}\n")
         return
     if args.command == "reconcile-delivery":
-        from .delivery import reconcile
+        from .features.delivery.operations import reconcile
 
         try:
             reconcile(settings, args.request_id, args.message_id)
@@ -158,7 +159,7 @@ def main() -> None:
     if args.command in {"publish", "telegram-check", "reconcile-publication"}:
         import psycopg
 
-        from .publication import check_channels, destinations, publish, reconcile
+        from .features.publication.operations import check_channels, destinations, publish, reconcile
         from .telegram import Telegram, TelegramRejected, TelegramUncertain
 
         try:
@@ -175,8 +176,9 @@ def main() -> None:
     if args.command in {"add-anime", "intake", "review"}:
         import psycopg
 
-        from .intake import IntakeError, add_anime, register
-        from .render import RenderError, review
+        from .features.catalog.metadata import CatalogError, add_anime
+        from .features.localization.intake import IntakeError, register
+        from .features.localization.render import RenderError, review
 
         try:
             with psycopg.connect(settings.database_url) as connection:
@@ -188,7 +190,7 @@ def main() -> None:
                 else:
                     review(connection, args.episode_id, args.action)
                     record_id = args.episode_id
-        except (IntakeError, RenderError, json.JSONDecodeError) as error:
+        except (CatalogError, IntakeError, RenderError, json.JSONDecodeError) as error:
             parser.exit(2, f"{error}\n")
         print(record_id)
         return
@@ -199,32 +201,9 @@ def main() -> None:
     stopped = stop_event()
     print(f"{args.command}: PostgreSQL ready", flush=True)
     if args.command == "worker":
-        from . import localize, render, trx_chain, trx_orders
-        from .anime_access import process_episode
-        from .anime_deletion import run_deletion
-        from .delivery import delete_delivery
-        from .intake import process
-        from .jobs import run_workers
-        from .admin_publish_job import run_catalog_refresh, run_publication
-        from .telegram import Telegram
-        from threading import Thread
+        from .worker import run
 
-        Thread(target=trx_chain.run, args=(settings, stopped), daemon=True).start()
-
-        run_workers(settings, stopped, {
-            "delete_delivery": delete_delivery,
-            "trx_address": lambda payload: trx_orders.prepare(settings, payload["order_id"]),
-            "trx_expire": lambda payload: trx_orders.expire(settings, payload["order_id"]),
-            "trx_notice": lambda payload: trx_orders.expire(settings, payload["order_id"], Telegram.from_env()),
-            "intake": lambda payload: process_episode(settings, process, payload["episode_id"]),
-            "translate": lambda payload: process_episode(settings, localize.process, payload["episode_id"]),
-            "proofread": lambda payload: process_episode(settings, localize.proofread, payload["episode_id"]),
-            "render": lambda payload: process_episode(settings, render.process, payload["episode_id"],
-                                                      payload.get("attempt", 1)),
-            "admin_publish": lambda payload: run_publication(settings, payload),
-            "admin_catalog_refresh": lambda payload: run_catalog_refresh(settings, payload),
-            "anime_delete": lambda payload: run_deletion(settings, payload["anime_id"]),
-        })
+        run(settings, stopped)
     elif args.local_api:
         from .local_bot_api import run_local_api
 

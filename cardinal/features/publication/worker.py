@@ -1,7 +1,7 @@
 import psycopg
 
-from .publication import publish, refresh_catalog
-from .telegram import TelegramRejected, TelegramUncertain
+from .operations import publish, refresh_catalog
+from ...telegram import TelegramRejected, TelegramUncertain
 
 
 def run_publication(settings, payload, api=None):

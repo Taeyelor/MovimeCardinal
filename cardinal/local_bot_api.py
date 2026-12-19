@@ -21,9 +21,11 @@ def listening(host, port):
 
 def run_local_api(stopped):
     endpoint = urlsplit(os.environ.get("CARDINAL_TELEGRAM_API", DEFAULT_ENDPOINT))
+    bind = os.environ.get("CARDINAL_TELEGRAM_BIND", "127.0.0.1")
     if (endpoint.scheme != "http" or endpoint.hostname != "127.0.0.1"
             or endpoint.username or endpoint.password or endpoint.query or endpoint.fragment
-            or endpoint.path not in {"", "/"} or endpoint.port in {None, 0}):
+            or endpoint.path not in {"", "/"} or endpoint.port in {None, 0}
+            or bind not in {"127.0.0.1", "0.0.0.0"}):
         raise ValueError("Managed Bot API requires an endpoint like http://127.0.0.1:8081.")
     api_id = os.environ.get("TELEGRAM_API_ID", "")
     api_hash = os.environ.get("TELEGRAM_API_HASH", "")
@@ -43,7 +45,7 @@ def run_local_api(stopped):
     environment = {name: value for name, value in os.environ.items()
                    if not name.startswith("CARDINAL_")}
     with subprocess.Popen(
-        [str(Path(executable).resolve()), "--local", "--http-ip-address=127.0.0.1",
+        [str(Path(executable).resolve()), "--local", f"--http-ip-address={bind}",
          f"--http-port={endpoint.port}", f"--dir={directory}", f"--log={logs}", "--verbosity=1"],
         env=environment, stdin=subprocess.DEVNULL, start_new_session=True,
     ) as process:
