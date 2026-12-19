@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "ui.html" import back %}
+{% block title %}حذف انیمه · Cardinal{% endblock %}
+{% block content %}
+{{ back(url_for('content.listing'), 'مدیریت محتوا') }}
+<div class="page-heading"><h1>{{ 'پیگیری حذف' if deletion else 'حذف دائمی' }}: {{ deletion[0] if deletion else preview[0] }}</h1></div>
+<section class="card form-panel">
+  {% if deletion %}
+    {% if deletion[1] %}
+      <p>حذف کامل شد.</p>
+    {% else %}
+      <p>{{ 'پاک‌سازی نیاز به پیگیری دارد.' if deletion[3] in ['done', 'failed'] else 'در انتظار پاک‌سازی یا در حال انجام.' }}</p>
+      {% if deletion[2] %}<p>{{ deletion[2] }}</p>{% endif %}
+      {% if deletion[3] in ['done', 'failed'] %}
+        <form method="post" action="{{ url_for('content.retry_anime_deletion', anime_id=anime_id) }}" class="fields">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="actions"><button class="secondary">تلاش دوباره</button></div>
+        </form>
+        {% if deletion[4] %}
+        <form method="post" action="{{ url_for('content.retry_anime_deletion', anime_id=anime_id) }}" class="fields">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="manual_step" value="{{ deletion[4] }}">
+          <label><input type="checkbox" name="verified" value="yes" required> نتیجهٔ اقدام دستی را در تلگرام بررسی و تأیید کردم.</label>
+          <div class="actions"><button class="secondary">ثبت تأیید و ادامه</button></div>
+        </form>
+        {% endif %}
+      {% endif %}
+      <a href="{{ url_for('content.delete_anime', anime_id=anime_id) }}">تازه‌سازی وضعیت</a>
+    {% endif %}
+  {% else %}
+    <p>{{ preview[1] }} قسمت، {{ preview[3] }} پیام ثبت‌شده در تلگرام و {{ preview[2] }} پیوند از انیمه‌های دیگر.</p>
+    <p>عنوان از دسترس خارج می‌شود و پاک‌سازی شروع می‌شود. فایل‌های ورودی و سابقهٔ مصرف سهمیه حفظ می‌شوند.</p>
+    <form method="post" class="fields">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label><input type="checkbox" name="confirm" value="yes" required> حذف دائمی این انیمه را تأیید می‌کنم.</label>
+      <div class="actions"><button class="secondary danger">حذف دائمی</button><a href="{{ url_for('content.anime', anime_id=anime_id) }}">انصراف</a></div>
+    </form>
+  {% endif %}
+</section>
+{% endblock %}

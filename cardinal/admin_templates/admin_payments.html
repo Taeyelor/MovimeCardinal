@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from 'ui.html' import badge %}
+{% block title %}بررسی پرداخت · Cardinal{% endblock %}
+{% block content %}
+<div class="page-heading"><div><p class="eyebrow">پرداخت‌های TRX</p><h1>صف بررسی پرداخت</h1><p>پرداخت را به سفارش منتسب کنید یا نتیجهٔ تسویه‌ای را که خارج از پنل انجام شده ثبت کنید.</p></div><span class="badge">{{ transfers|length }} در صف</span></div>
+{% for tx, address, amount, time, suggestion, order, remainder, state in transfers %}
+<section class="card">
+  <div class="panel-heading"><h2>واریز <bdi>{{ amount }} SUN</bdi></h2>{{ badge('unknown') }}</div>
+  <p class="muted">شناسهٔ تراکنش: <bdi class="identifier">{{ tx }}</bdi></p>
+  <p><bdi class="identifier">{{ address }} · {{ time.strftime('%Y-%m-%d %H:%M') }}</bdi></p>
+  {% if suggestion %}<p>سفارش پیشنهادی: #{{ suggestion }}؛ تعلق آن را مستقل بررسی کنید.</p>{% endif %}
+  {% if order %}
+    <p>سفارش تأییدشده: #{{ order }} · {{ badge(state) }}</p>
+    {% if remainder %}<p>مبلغ کسری: <bdi>{{ remainder }} SUN</bdi></p>{% endif %}
+  {% else %}
+    <details class="detail-panel"><summary>انتساب به سفارش</summary><form class="fields" method="post" action="{{ url_for('subscriptions.resolve_payment', tx_id=tx) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>شناسهٔ سفارش <input name="order" inputmode="numeric" maxlength="19" required></label>
+      <label>مدرک مستقل تعلق پرداخت <textarea name="evidence" maxlength="2000" required></textarea></label>
+      <button name="resolution" value="allocate">ثبت انتساب</button>
+    </form></details>
+  {% endif %}
+  {% if not order or state == 'paid' %}
+    <form method="post" action="{{ url_for('subscriptions.resolve_payment', tx_id=tx) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>مرجع تسویهٔ انجام‌شده خارج از پنل <input name="reference" maxlength="250" required></label>
+      <label>مدرک تسویه <textarea name="evidence" maxlength="2000" required></textarea></label>
+      <button name="resolution" value="settle">ثبت نتیجهٔ تسویه</button>
+    </form>
+  {% endif %}
+</section>
+{% else %}
+<p class="empty">پرداختی منتظر بررسی نیست.</p>
+{% endfor %}
+{% endblock %}

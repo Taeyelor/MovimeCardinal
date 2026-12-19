@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from 'ui.html' import icon, csrf with context %}
+{% block content %}
+<div class="login-layout">
+  <section class="login-intro">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">C</span><strong lang="en">Cardinal</strong></div>
+    <div><p class="eyebrow">فضای کار اپراتور</p><h1>مدیریت محتوا<br>و اشتراک‌ها</h1></div>
+    <p class="private-note">{{ icon('lock', 17) }} دسترسی خصوصی اپراتورها</p>
+  </section>
+  <section class="login-form" aria-labelledby="login-title">
+    <h2 id="login-title">ورود به پنل</h2>
+    <p class="muted">با حساب اپراتور خود وارد شوید.</p>
+    {% if error %}<p class="notice notice-error" role="alert">{{ error }}</p>{% endif %}
+    <form method="post" class="fields">
+      {{ csrf() }}
+      <label>نام کاربری <input name="username" value="{{ request.form.get('username', '')[:80] }}" autocomplete="username" maxlength="80" required dir="ltr"></label>
+      <label>رمز عبور <input name="password" type="password" autocomplete="current-password" maxlength="256" required dir="ltr"></label>
+      <button class="button">ورود {{ icon('arrow', 18) }}</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

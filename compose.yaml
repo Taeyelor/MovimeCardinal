@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: cardinal
+      POSTGRES_USER: cardinal
+      POSTGRES_PASSWORD: "${CARDINAL_POSTGRES_PASSWORD:?Set CARDINAL_POSTGRES_PASSWORD in .env}"
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "cardinal", "-d", "cardinal", "-h", "127.0.0.1"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  postgres_data:

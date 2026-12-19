@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from 'ui.html' import badge, icon %}
+{% block title %}مدیریت محتوا · Cardinal{% endblock %}
+{% block content %}
+<div class="page-heading"><div><p class="eyebrow">خط تولید</p><h1>مدیریت محتوا</h1><p>وضعیت قسمت‌ها را دنبال کنید یا قسمت تازه‌ای وارد صف کنید.</p></div>
+  <div class="actions"><a class="button secondary" href="{{ url_for('content.anime') }}">انیمهٔ جدید</a><a class="button" href="{{ url_for('content.intake') }}">{{ icon('plus', 18) }} ثبت قسمت</a></div></div>
+<section class="card">
+  <div class="panel-heading"><h2>قسمت‌ها</h2><span class="muted">{{ episodes|length }} نتیجه</span></div>
+  <nav class="filter" aria-label="وضعیت قسمت">
+  {% for value, label in [(none,'همه'),('pending','در صف تولید'),('review','نیاز به بازبینی'),('ready','تأیید شده'),('rejected','رد شده')] %}
+    <a href="{{ url_for('content.listing', state=value) }}" {% if value == state %}aria-current="true"{% endif %}>{{ label }}</a>
+  {% endfor %}
+  </nav>
+  {% if episodes %}
+  <div class="table-wrap"><table><thead><tr><th scope="col">انیمه</th><th scope="col">قسمت</th><th scope="col">وضعیت</th><th scope="col">اقدام</th></tr></thead>
+  <tbody>{% for id, title, number, status, published, intake_error in episodes %}
+    <tr><th scope="row">{{ title }}</th><td>{{ number }}</td><td>{{ badge('published' if published else 'failed' if intake_error else status) }}</td>
+      <td><a href="{{ url_for('content.episode', episode_id=id) }}">{{ 'بازبینی' if status == 'review' else 'جزئیات' }} <span class="sr-only">{{ title }}، قسمت {{ number }}</span></a></td></tr>
+  {% endfor %}</tbody></table></div>
+  {% else %}<div class="empty">{{ icon('content', 26) }}<p>{{ 'قسمتی با این وضعیت وجود ندارد.' if state else 'هنوز قسمتی ثبت نشده است.' }}</p>
+  {% if state %}<a href="{{ url_for('content.listing') }}">نمایش همهٔ قسمت‌ها</a>{% endif %}</div>{% endif %}
+</section>
+<section class="card">
+  <div class="panel-heading"><h2>انیمه‌ها</h2><span class="muted">{{ animes|length }} عنوان</span></div>
+  {% if animes %}<ul class="resource-list">{% for id, title in animes %}<li><a href="{{ url_for('content.anime', anime_id=id) }}"><span>{{ title }}</span><span class="muted">ویرایش {{ icon('arrow', 16) }}</span></a></li>{% endfor %}</ul>
+  {% else %}<p class="empty">ابتدا اولین عنوان را با «انیمهٔ جدید» اضافه کنید.</p>{% endif %}
+</section>
+{% if deletions %}
+<section class="card">
+  <h2>پیگیری حذف انیمه</h2>
+  <ul class="resource-list">{% for id, title in deletions %}<li><a href="{{ url_for('content.delete_anime', anime_id=id) }}">{{ title }}</a></li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}

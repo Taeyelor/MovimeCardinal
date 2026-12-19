@@ -1,0 +1,46 @@
+{% from 'ui.html' import icon %}
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}پنل مدیریت Cardinal{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='admin.css') }}">
+</head>
+<body class="{{ 'authenticated' if g.operator_id else 'guest' }}">
+  <a class="skip-link" href="#main">رفتن به محتوا</a>
+  {% if g.operator_id %}
+  {% set active = request.endpoint %}
+  <aside class="sidebar">
+    <a class="brand" href="{{ url_for('home') }}"><span class="brand-mark" aria-hidden="true">C</span><span><strong lang="en">Cardinal</strong><small>پنل مدیریت</small></span></a>
+    <nav aria-label="منوی پنل">
+      {% for endpoint, label, symbol, permission, section in [
+        ('home','میز کار','home',none,'home'),
+        ('content.listing','محتوا','content','content','content.'),
+        ('publications.listing','انتشار','publish','publish','publications.'),
+        ('subscriptions.lookup','کاربران','users','subscriptions','subscriptions.lookup'),
+        ('subscriptions.sales','پلن‌ها و فروش','sales','subscriptions','subscriptions.sales'),
+        ('subscriptions.payments','بررسی پرداخت','payments','subscriptions','subscriptions.payments')] %}
+        {% if not permission or permission in g.permissions %}
+        <a href="{{ url_for(endpoint) }}" {% if active and active.startswith(section) %}aria-current="page"{% endif %}>{{ icon(symbol) }}<span>{{ label }}</span></a>
+        {% endif %}
+      {% endfor %}
+    </nav>
+    <div class="sidebar-account">
+      <div class="avatar" aria-hidden="true">{{ g.username[:1]|upper }}</div>
+      <div class="account-name"><small>اپراتور</small><strong><bdi>{{ g.username }}</bdi></strong></div>
+      <form method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="icon-button" aria-label="خروج از پنل" title="خروج از پنل">{{ icon('logout') }}</button>
+      </form>
+    </div>
+  </aside>
+  {% endif %}
+  <main id="main" tabindex="-1">
+    {% for category, message in get_flashed_messages(with_categories=true) %}
+      <p class="notice {{ 'notice-good' if category == 'success' else 'notice-error' }}" role="{{ 'status' if category == 'success' else 'alert' }}">{{ message }}</p>
+    {% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

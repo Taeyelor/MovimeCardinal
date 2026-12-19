@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from 'ui.html' import icon %}
+{% block content %}
+<section class="welcome">
+  <div><p class="eyebrow">فضای کار اپراتور</p><h1>میز کار</h1>
+    <p>قسمت‌های آماده، صف بازبینی و پرداخت‌های نیازمند پیگیری را از همین‌جا ببینید.</p></div>
+  {% if 'content' in queues %}<a class="button welcome-action" href="{{ url_for('content.intake') }}">{{ icon('plus', 18) }} ثبت قسمت</a>{% endif %}
+</section>
+<div class="section-heading"><h2>کارهای در انتظار</h2><p>برای رسیدگی، یکی از صف‌ها را باز کنید.</p></div>
+<div class="queue-grid">
+{% for key, symbol, title, hint, endpoint, state in [
+    ('content','content','بازبینی قسمت‌ها','بررسی و تأیید خروجی‌های 720p و 1080p','content.listing','review'),
+    ('publish','publish','آمادهٔ انتشار','ارسال قسمت‌های تأییدشده به تلگرام','publications.listing','ready'),
+    ('payments','payments','بررسی پرداخت‌ها','رسیدگی به واریزهای استثنایی','subscriptions.payments',none)] %}
+  {% if key in queues %}
+  <a class="card queue-card {{ key }}" href="{{ url_for(endpoint, state=state) }}">
+    <div class="queue-top"><span class="tile-icon">{{ icon(symbol, 23) }}</span><span class="queue-number">{{ queues[key] }}</span></div>
+    <h3>{{ title }}</h3><p>{{ hint }}</p>
+    <span class="queue-link">مشاهدهٔ صف {{ icon('arrow', 17) }}</span>
+  </a>
+  {% endif %}
+{% endfor %}
+</div>
+{% if 'subscriptions' in g.permissions %}
+<section class="card action-strip">
+  <span class="tile-icon">{{ icon('users', 23) }}</span>
+  <div><h2>کاربران و اشتراک</h2><p>با شناسهٔ تلگرام، وضعیت دسترسی و سابقهٔ سفارش کاربر را پیدا کنید.</p></div>
+  <a class="button secondary" href="{{ url_for('subscriptions.lookup') }}">جست‌وجوی کاربر {{ icon('arrow', 16) }}</a>
+</section>
+{% endif %}
+{% endblock %}

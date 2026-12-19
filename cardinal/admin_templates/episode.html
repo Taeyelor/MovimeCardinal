@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from 'ui.html' import csrf, badge, back with context %}
+{% block title %}جزئیات قسمت · Cardinal{% endblock %}
+{% block content %}
+{{ back(url_for('content.listing'), 'مدیریت محتوا') }}
+<div class="page-heading"><div><p class="eyebrow">قسمت {{ info[1] }}</p><h1>{{ info[0] }}</h1></div>
+  {{ badge('published' if info[7] else 'failed' if info[6] else info[2]) }}</div>
+{% if info[6] %}<p class="notice notice-error" role="alert"><strong>ورود قسمت ناموفق بود.</strong> {{ info[6] }}</p>{% endif %}
+<section class="card">
+  <div class="panel-heading"><h2>وضعیت تولید</h2>{% if not info[7] %}<a href="{{ url_for('content.episode', episode_id=episode_id) }}">تازه‌سازی وضعیت</a>{% endif %}</div>
+  <ol class="steps">
+  {% for kind, label, done in [('intake','ورود فایل',info[3]),('translate','ترجمه',info[4]),('proofread','ویرایش فارسی',info[5]),('render','رندر',info[2] != 'pending'),('publish','انتشار',info[7])] %}
+    {% set job_status, error = states.get(kind, ('pending', none)) %}
+    <li><span class="step-dot" aria-hidden="true">{{ loop.index }}</span><strong>{{ label }}</strong>
+      {{ badge('done' if done else 'failed' if kind == 'intake' and info[6] else job_status) }}
+      {% if error and not done %}<small class="muted">پردازش این مرحله با خطا روبه‌رو شد.</small>{% endif %}</li>
+  {% endfor %}
+  </ol>
+  {% if info[2] == 'ready' and 'publish' in g.permissions %}<a class="button" href="{{ url_for('publications.episode', episode_id=episode_id) }}">مدیریت انتشار</a>{% endif %}
+</section>
+<section class="card">
+  <div class="panel-heading"><h2>بازبینی خروجی</h2></div>
+  <div class="columns">
+  {% for height in (720,1080) %}
+    <div class="video-panel"><h3><bdi>{{ height }}p</bdi></h3>
+    {% if height in available %}
+      <video controls preload="metadata" aria-label="پیش‌نمایش {{ height }}p" src="{{ url_for('content.video', episode_id=episode_id, height=height) }}"></video>
+      <a href="{{ url_for('content.video', episode_id=episode_id, height=height) }}">باز کردن فایل {{ height }}p</a>
+    {% else %}<p class="muted">{{ 'نسخهٔ محلی پس از انتشار در دسترس نیست.' if info[7] else 'خروجی محلی در دسترس نیست.' }}</p>{% endif %}</div>
+  {% endfor %}
+  </div>
+  {% if info[2] in ('review','rejected') %}
+  <form class="review-actions" method="post" action="{{ url_for('content.review_episode', episode_id=episode_id) }}">
+    {{ csrf() }}
+    {% if info[2] == 'review' %}
+      <p>{{ 'خوانایی زیرنویس، زمان‌بندی و پخش هر دو کیفیت را بررسی کنید.' if available|length == 2 else 'برای تأیید، هر دو کیفیت باید در دسترس باشند.' }}</p>
+      <div class="actions"><button name="action" value="approve" {% if available|length != 2 %}disabled{% endif %}>تأیید هر دو کیفیت</button>
+      <button class="secondary danger" name="action" value="reject">رد خروجی</button></div>
+    {% else %}<button name="action" value="redo">درخواست رندر دوباره</button>{% endif %}
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

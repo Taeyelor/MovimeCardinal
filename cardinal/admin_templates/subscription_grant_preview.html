@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}تأیید اشتراک هدیه · Cardinal{% endblock %}
+{% block content %}
+<div class="page-heading"><div><h1>تأیید اشتراک هدیه</h1></div></div>
+<section class="card">
+  <p>کاربر: <bdi>{{ telegram_id }} {{ username or '' }}</bdi></p>
+  <p>مدت هدیه: {{ days }} روز</p>
+  <p>تاریخ پایان پیش‌بینی‌شده: <bdi>{{ expires_at.isoformat(sep=' ', timespec='seconds') }}</bdi></p>
+  <p>تاریخ پایان هنگام ثبت بر اساس وضعیت اشتراک همان لحظه محاسبه می‌شود.</p>
+  <form method="post" action="{{ url_for('subscriptions.gift_confirm', telegram_id=telegram_id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="confirmation" value="{{ confirmation }}">
+    <button>ثبت اشتراک هدیه</button>
+    <a href="{{ url_for('subscriptions.lookup', telegram_id=telegram_id) }}">انصراف</a>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cardinal"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["psycopg[binary]>=3.2,<4"]
+
+[project.optional-dependencies]
+admin = ["Flask>=3.1,<4", "Flask-WTF>=1.2,<2", "waitress>=3,<4", "Pillow>=12.2,<14"]
+
+[project.scripts]
+cardinal = "cardinal.__main__:main"
+
+[tool.setuptools]
+packages = ["cardinal"]
+
+[tool.setuptools.package-data]
+cardinal = ["migrations/*.sql", "admin_templates/*.html", "admin_static/*.css"]

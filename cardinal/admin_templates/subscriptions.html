@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from 'ui.html' import badge %}
+{% block title %}کاربران · Cardinal{% endblock %}
+{% block content %}
+<div class="page-heading"><div><p class="eyebrow">پشتیبانی</p><h1>کاربران و اشتراک</h1><p>اشتراک، سهمیهٔ آزمایشی و سفارش‌های کاربر را یک‌جا ببینید.</p></div></div>
+<section class="card">
+  <div class="panel-heading"><h2>جست‌وجوی کاربر</h2></div>
+  <form method="get" class="search-form">
+    <label>شناسهٔ کاربر تلگرام <input name="telegram_id" inputmode="numeric" value="{{ query }}" maxlength="19" placeholder="مثلاً 123456789" dir="ltr" required></label>
+    <button>جست‌وجو</button>
+  </form>
+</section>
+{% if user or query %}<section class="card">{% endif %}
+  {% if user %}
+    <h2><bdi>{{ user[0] }} {{ user[1] or '' }}</bdi></h2>
+    <p>اشتراک: {{ badge('active' if user[3] else 'inactive') }}{% if user[2] %} — پایان: <bdi>{{ user[2] }}</bdi>{% endif %}</p>
+    <p>سهمیهٔ آزمایشی: {{ {'sent':'مصرف شده','unknown':'نیازمند بررسی','sending':'در حال ارسال'}.get(user[4], 'قابل استفاده') }}</p>
+    <h3>اعطای اشتراک هدیه</h3>
+    <form method="post" action="{{ url_for('subscriptions.gift_preview', telegram_id=user[0]) }}" class="search-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>تعداد روز <input name="days" inputmode="numeric" placeholder="مثلاً ۸۰۰" required></label>
+      <button>پیش‌نمایش هدیه</button>
+    </form>
+    <h3>سابقهٔ اشتراک‌های هدیه</h3>
+    <ul>{% for operator, days, granted_at, expires_at in gifts %}
+      <li>اپراتور: <bdi>{{ operator }}</bdi> · {{ days }} روز ·
+        ثبت: <bdi>{{ granted_at.isoformat(sep=' ', timespec='seconds') }}</bdi> ·
+        پایان ثبت‌شده: <bdi>{{ expires_at.isoformat(sep=' ', timespec='seconds') }}</bdi></li>
+    {% else %}<li>هدیه‌ای ثبت نشده است.</li>{% endfor %}</ul>
+    <h3>سفارش‌ها</h3>
+    <ul>{% for id, plan, amount, state, created in orders %}
+      <li>#{{ id }} — {{ plan }} — <bdi>{{ amount }} SUN · {{ created.strftime('%Y-%m-%d %H:%M') }}</bdi> {{ badge(state) }}</li>
+    {% else %}<li>سفارشی وجود ندارد.</li>{% endfor %}</ul>
+  {% elif query %}
+    <p role="status" class="empty">{{ 'کاربر پیدا نشد.' if valid else 'شناسهٔ عددی معتبر وارد کنید.' }}</p>
+  {% endif %}
+{% if user or query %}</section>{% endif %}
+{% endblock %}

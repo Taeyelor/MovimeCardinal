@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from 'ui.html' import badge, back, icon %}
+{% block title %}انتشار · Cardinal{% endblock %}
+{% block content %}
+{% if info %}{{ back(url_for('publications.listing'), 'فهرست انتشار') }}{% endif %}
+<div class="page-heading"><div><p class="eyebrow">تلگرام</p>
+<h1>{{ info[1] ~ ' — قسمت ' ~ info[2] if info else 'انتشار قسمت‌ها' }}</h1>
+<p>{{ 'وضعیت ارسال به آرشیو و ویترین را بررسی کنید.' if info else 'قسمت‌های تأییدشده را برای انتشار آماده کنید.' }}</p></div>
+{% if info %}{{ badge('published' if info[4] else 'unknown' if uncertain else 'ready' if info[3] == 'ready' else 'pending') }}{% endif %}
+</div>
+<section class="card">
+{% if info %}
+  <div class="panel-heading"><h2>مقصدهای ارسال</h2><a href="{{ url_for('publications.episode', episode_id=episode_id) }}">تازه‌سازی وضعیت</a></div>
+  {% if info[4] %}<p class="muted">زمان انتشار: <bdi>{{ info[4].strftime('%Y-%m-%d %H:%M') }}</bdi></p>{% endif %}
+  {% if job %}<p>آخرین کار: {{ badge(job[0]) }}{% if job[1] %} · خطا در ارسال؛ وضعیت مقصدها را بررسی کنید.{% endif %}</p>{% endif %}
+  <dl>
+  {% for key in keys %}
+    {% set state, chat, message = sent.get(key, ('not_sent', none, none)) %}
+    <dt>{{ ('آرشیو 720p', 'آرشیو 1080p', 'ویترین')[loop.index0] }}</dt>
+    <dd>{{ badge(state) }} <bdi>{% if chat %} · {{ chat }}{% endif %}{% if message %} · #{{ message }}{% endif %}</bdi>
+    {% if state in ('sending','unknown') %}
+      {% if publication_active %}<p>در انتظار پایان کار انتشار.</p>
+      {% else %}
+      <form method="post" action="{{ url_for('publications.resolve', episode_id=episode_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="target" value="{{ loop.index0 }}">
+        <p>کانال مقصد را بررسی کنید. اگر پیام وجود دارد، شناسهٔ آن را ثبت کنید.</p>
+        <label>شناسهٔ پیام <input type="number" name="message_id" min="1"></label>
+        <button name="resolution" value="found">ثبت پیام موجود</button>
+        <button name="resolution" value="absent">عدم ارسال را بررسی کردم</button>
+      </form>
+      {% endif %}
+    {% endif %}</dd>
+  {% endfor %}
+  </dl>
+  {% if blockers %}
+    <p>انتشار پست کاتالوگ منتظر پست‌های مرتبط است:</p>
+    <ul>{% for reason in blockers %}<li>{{ reason }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if info[3] == 'ready' and not info[4] and not publication_active and not uncertain and not blockers %}
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label><input type="checkbox" name="keep_local" value="yes"> نگهداری نسخهٔ محلی بعد از انتشار</label>
+    <button>ثبت درخواست انتشار در تلگرام</button>
+  </form>
+  {% endif %}
+  {% if can_refresh %}
+    <h2>به‌روزرسانی پست کاتالوگ</h2>
+    {% if refresh %}
+      {% if refresh[0] in ('pending', 'running') %}<p>{{ badge(refresh[0]) }}</p>
+      {% elif refresh[0] == 'done' and refresh_result and refresh_result[0] == 'updated' %}<p>پست موجود به‌روز شد.</p>
+      {% elif refresh[0] == 'done' and refresh_result and refresh_result[0] == 'needs_review' %}<p>تلگرام نتیجه را تأیید نکرد. همان پست را در کانال بررسی کنید.</p>
+      {% else %}<p>به‌روزرسانی انجام نشد.</p>{% endif %}
+    {% endif %}
+    {% if refresh_blockers %}
+      <p>به‌روزرسانی منتظر پست‌های مرتبط است:</p>
+      <ul>{% for reason in refresh_blockers %}<li>{{ reason }}</li>{% endfor %}</ul>
+    {% elif not refresh or refresh[0] not in ('pending', 'running') %}
+      <form method="post" action="{{ url_for('publications.refresh_catalog_post', episode_id=episode_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button>به‌روزرسانی همان پست کانال</button>
+      </form>
+    {% endif %}
+  {% endif %}
+{% else %}
+  <div class="panel-heading"><h2>صف انتشار</h2><span class="muted">{{ episodes|length }} قسمت</span></div>
+  <nav class="filter" aria-label="فیلتر انتشار"><a href="{{ url_for('publications.listing') }}" {% if not only_ready %}aria-current="true"{% endif %}>همه</a><a href="{{ url_for('publications.listing', state='ready') }}" {% if only_ready %}aria-current="true"{% endif %}>آمادهٔ انتشار</a></nav>
+  <ul class="resource-list">{% for id, title, number, published in episodes %}
+    <li><a href="{{ url_for('publications.episode', episode_id=id) }}">{{ title }} — قسمت {{ number }}{{ badge('published' if published else 'ready') }}</a></li>
+  {% else %}<li class="empty">قسمت تأییدشده‌ای برای نمایش وجود ندارد.</li>{% endfor %}</ul>
+{% endif %}
+</section>
+{% endblock %}
