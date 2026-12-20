@@ -37,6 +37,8 @@ will produce identical binaries.
    host/provider firewall; verify from outside the VPN. If the panel network
    overlaps an existing network, configure both `CARDINAL_PANEL_SUBNET` and
    the exact `CARDINAL_PROXY_IP` inside the new subnet.
+   Set `CARDINAL_PRIVATE_PORT` to an unused host port; Compose defaults to 443,
+   while the example uses 8443 to coexist with another HTTPS proxy.
 3. From the repository root:
 
    ```sh
@@ -55,6 +57,29 @@ will produce identical binaries.
    hostname and verify login. If startup stops, check `dc logs migrate` and
    fix its underlying problem before retrying. Do not bypass the migration
    gate. The two internal dependencies have no published ports.
+
+### Coolify and an SSH tunnel
+
+For a Git-based Docker Compose application, select
+`compose.production.yaml` and configure its variables in Coolify. Do not assign
+a public Coolify domain or route to the admin or proxy service; the panel uses
+its own private HTTPS proxy. Set `CARDINAL_PRIVATE_BIND_IP=127.0.0.1` and
+`CARDINAL_PRIVATE_PORT=8443`, or use a different unused loopback port. Create
+the host data and TLS directories before deployment as described above.
+Keep the panel hostname in `CARDINAL_ADMIN_HOST` aligned with the certificate.
+
+From an authorized workstation, forward the selected port with
+`ssh -L 8443:127.0.0.1:8443 USER@HOST`, resolve the panel hostname to the
+workstation's loopback address, and open `https://PANEL_HOSTNAME:8443`.
+Verify the certificate and confirm from a separate untrusted network that the
+panel cannot be reached. Review Coolify's generated Compose configuration for
+unexpected public routes before starting the stack.
+
+The source build, particularly the Telegram Bot API compilation, is resource
+intensive. On a host below the sizing target, build and retain images on a
+suitably sized machine, make them available to the host, and validate the
+deployment without interrupting existing services. A successful small test
+does not establish production media capacity.
 
 ## Operations and health
 
