@@ -24,6 +24,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 ADD --checksum=sha256:b69fd4c680b8f3f225feabcc655a2c585d97627b8f5f5c0f9985e894069f3a56 https://raw.githubusercontent.com/rastikerdar/vazirmatn/v33.003/fonts/ttf/Vazirmatn-Regular.ttf /usr/local/share/fonts/Vazirmatn-Regular.ttf
 RUN chmod 644 /usr/local/share/fonts/Vazirmatn-Regular.ttf && fc-cache -f
+ENV XDG_CACHE_HOME=/tmp
 USER 10001:10001
 
 FROM python:3.13-slim-trixie@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534 AS telegram-build

@@ -8,6 +8,14 @@ Python image digest and Python package pins in the repository, Debian trixie
 packages, the official Telegram Bot API source revision (including its TDLib
 gitlink), and Vazirmatn v33.003 with a pinned SHA-256. Record the resolved
 image IDs and export or otherwise retain those artifacts for each release.
+The verified amd64 build on 2026-12-20 used FFmpeg `7:7.1.6-0+deb13u1`,
+fontconfig `2.15.0-2.3`, libass `1:0.17.3-1+deb13u1`, libx265 `4.1-2`,
+and Telegram Bot API 10.5 at commit
+`5df614c91dab8662cfbb24a501ec89949fdcfebb` with TDLib commit
+`f10611ee1f03f91ddae8185483a1ccfd3d664668`. Debian repository package
+versions can change on a later build; record the installed package versions
+and retain the tested images for the release rather than assuming a rebuild
+will produce identical binaries.
 
 ## First installation
 
