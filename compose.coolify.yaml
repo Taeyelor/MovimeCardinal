@@ -39,6 +39,11 @@ services:
     ports: !reset []
     volumes: !reset []
     expose: ["8080"]
+    healthcheck:
+      test: [CMD-SHELL, "wget -q -O /dev/null --header='Host: ${CARDINAL_ADMIN_HOST:?Set the panel hostname}' http://127.0.0.1:8080/login"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
     networks:
       panel:
         ipv4_address: ${CARDINAL_PROXY_IP:-172.30.88.10}
