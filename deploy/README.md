@@ -1,6 +1,6 @@
 # Cardinal deployment
 
-Target: one Linux x86-64 Docker host with Compose v2, private admin access
+Target: one Linux x86-64 Docker host with Compose v2, authenticated HTTPS admin access
 (VPN or SSH tunnel), and outbound access to Telegram and the translation
 provider. Start with 4–8 CPU cores, 8 GiB RAM, and 50–80 GiB available for
 media, then size from a representative render. Build inputs include the
@@ -58,22 +58,32 @@ will produce identical binaries.
    fix its underlying problem before retrying. Do not bypass the migration
    gate. The two internal dependencies have no published ports.
 
-### Coolify and an SSH tunnel
+### Coolify public HTTPS
 
-For a Git-based Docker Compose application, select
-`compose.production.yaml` and configure its variables in Coolify. Do not assign
-a public Coolify domain or route to the admin or proxy service; the panel uses
-its own private HTTPS proxy. Set `CARDINAL_PRIVATE_BIND_IP=127.0.0.1` and
-`CARDINAL_PRIVATE_PORT=8443`, or use a different unused loopback port. Create
-the host data and TLS directories before deployment as described above.
-Keep the panel hostname in `CARDINAL_ADMIN_HOST` aligned with the certificate.
+For public access, use `compose.coolify.yaml` and route the HTTPS hostname to
+the `proxy` service on port 8080 through Coolify's existing edge proxy. Set
+`CARDINAL_ADMIN_HOST` to that hostname, set `CARDINAL_PROXY_RELEASE` to the
+tag of the built `coolify-proxy` image, and provision the host data directories
+as above. The edge proxy must redirect HTTP to HTTPS and manage a trusted TLS
+certificate. The panel proxy has no host-published port and only the panel
+proxy should receive a public route. Coolify's shared network is a trusted host
+boundary; do not connect untrusted containers to it. Verify the generated routes
+and certificate, login, CSRF protection and rejection of unauthenticated access.
+The Coolify configuration uses dedicated internal DNS aliases to avoid clashes
+with other services on the shared network.
+When resolving `compose.coolify.yaml` from Git, Compose also requires
+`CARDINAL_PRIVATE_BIND_IP=127.0.0.1` and `CARDINAL_TLS_DIR=/etc/cardinal/tls`
+because it first interpolates the inherited private service. Those values are
+placeholders: the Coolify proxy has no host port or TLS directory mount.
 
-From an authorized workstation, forward the selected port with
-`ssh -L 8443:127.0.0.1:8443 USER@HOST`, resolve the panel hostname to the
-workstation's loopback address, and open `https://PANEL_HOSTNAME:8443`.
-Verify the certificate and confirm from a separate untrusted network that the
-panel cannot be reached. Review Coolify's generated Compose configuration for
-unexpected public routes before starting the stack.
+The service created for the initial deployment uses a flattened Compose
+snapshot and preloaded images; it is not linked to Git for automatic updates.
+Update the service configuration and provide the corresponding images for each
+release. A Git-based installation must include both Compose files and the
+Dockerfile build context.
+
+`compose.production.yaml` remains available for private access using an SSH
+tunnel or VPN, with the certificate provisioned on the host.
 
 The source build, particularly the Telegram Bot API compilation, is resource
 intensive. On a host below the sizing target, build and retain images on a
@@ -155,7 +165,8 @@ credentials and sales off. Ingest a permitted video and subtitle, translate
 and render both renditions, review Persian subtitle readability and audio,
 then publish to staging. Include a playable rendition larger than 50 MB.
 Verify both archive entries, delivery of the selected quality, and removal
-of the delivered message after the scheduled delay. Check panel access over
-the private HTTPS path and rejection from outside it. Repeat after recreating
-services with pending work and after restoring the staging backup. Record
-release identifiers, recovery point, elapsed times, and outcomes.
+of the delivered message after the scheduled delay. Check authenticated panel
+access over the selected HTTPS path and rejection without authentication.
+Repeat after recreating services with pending work and after restoring the
+staging backup. Record release identifiers, recovery point, elapsed times, and
+outcomes.

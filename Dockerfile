@@ -17,6 +17,9 @@ RUN --mount=type=bind,from=wheel,source=/wheels,target=/wheels \
 USER 10001:10001
 ENTRYPOINT ["cardinal"]
 
+FROM nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce AS coolify-proxy
+COPY deploy/nginx.coolify.conf /etc/nginx/conf.d/default.conf
+
 FROM app AS worker
 USER root
 RUN apt-get update \

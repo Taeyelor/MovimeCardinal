@@ -1,0 +1,62 @@
+services:
+  postgres:
+    extends: {file: compose.production.yaml, service: postgres}
+    networks:
+      database:
+        aliases: [cardinal-postgres]
+  migrate:
+    extends: {file: compose.production.yaml, service: migrate}
+    environment:
+      CARDINAL_DATABASE_URL: postgresql://cardinal:${CARDINAL_POSTGRES_PASSWORD:?Set a hex database password}@cardinal-postgres:5432/cardinal
+  telegram-api:
+    extends: {file: compose.production.yaml, service: telegram-api}
+    networks:
+      telegram:
+        aliases: [cardinal-telegram-api]
+  bot:
+    extends: {file: compose.production.yaml, service: bot}
+    environment:
+      CARDINAL_DATABASE_URL: postgresql://cardinal:${CARDINAL_POSTGRES_PASSWORD:?Set a hex database password}@cardinal-postgres:5432/cardinal
+      CARDINAL_TELEGRAM_API: http://cardinal-telegram-api:8081
+      CARDINAL_TELEGRAM_PRIVATE_HTTP: http://cardinal-telegram-api:8081
+  worker:
+    extends: {file: compose.production.yaml, service: worker}
+    environment:
+      CARDINAL_DATABASE_URL: postgresql://cardinal:${CARDINAL_POSTGRES_PASSWORD:?Set a hex database password}@cardinal-postgres:5432/cardinal
+      CARDINAL_TELEGRAM_API: http://cardinal-telegram-api:8081
+      CARDINAL_TELEGRAM_PRIVATE_HTTP: http://cardinal-telegram-api:8081
+  admin:
+    extends: {file: compose.production.yaml, service: admin}
+    environment:
+      CARDINAL_DATABASE_URL: postgresql://cardinal:${CARDINAL_POSTGRES_PASSWORD:?Set a hex database password}@cardinal-postgres:5432/cardinal
+    networks:
+      panel:
+        aliases: [cardinal-admin]
+  proxy:
+    extends: {file: compose.production.yaml, service: proxy}
+    image: cardinal-coolify-proxy:${CARDINAL_PROXY_RELEASE:?Set a proxy release identifier}
+    build: {context: ., target: coolify-proxy}
+    ports: !reset []
+    volumes: !reset []
+    expose: ["8080"]
+    networks:
+      panel:
+        ipv4_address: ${CARDINAL_PROXY_IP:-172.30.88.10}
+      ingress: {}
+      coolify: {}
+
+networks:
+  database: {internal: true}
+  telegram: {}
+  ingress: {}
+  panel:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${CARDINAL_PANEL_SUBNET:-172.30.88.0/24}
+  coolify:
+    external: true
+    name: ${CARDINAL_COOLIFY_NETWORK:-coolify}
+
+volumes:
+  postgres_data:

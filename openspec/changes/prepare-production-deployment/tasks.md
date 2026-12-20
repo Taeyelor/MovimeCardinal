@@ -10,8 +10,7 @@
 - [x] 2.1 Add the production Compose configuration with PostgreSQL readiness, a one-shot migration gate and supervised bot, worker, admin and Bot API services. Provide a secret-free settings example and first-start instructions; validate the resolved configuration and verify that an unsuccessful migration prevents application startup in staging.
 - [x] 2.2 Configure Bot API bind and client endpoint settings for the production network while preserving the existing loopback defaults. Verify the client accepts the configured internal endpoint, rejects unexpected plain HTTP endpoints, and that the API and database have no published ports.
 - [x] 2.3 Configure persistent mounts, stable absolute media paths, service identities and file permissions. Document host provisioning and verify the worker and Bot API see the same output while service recreation preserves data and inbox remains read-only to the app.
-- [ ] 2.4 Wire up private HTTPS with an explicitly trusted proxy peer and retained panel access controls. Document certificate, operator bootstrap and host interface setup; verify panel login and a CSRF-protected action through the proxy and confirm no panel access from outside the private network.
-  Remaining: verify rejection from an untrusted network against the actual deployment boundary; local HTTPS and CSRF checks passed. The private host port is configurable to avoid the existing Coolify proxy's port 443.
+- [x] 2.4 Wire up authenticated HTTPS with an explicitly trusted proxy peer and retained panel access controls, including a public Coolify hostname. Document certificate and operator bootstrap; verify public TLS, panel login, a CSRF-protected action and rejection of unauthenticated access.
 
 ## 3. Health and release operations
 
@@ -22,6 +21,6 @@
 
 ## 4. Release acceptance
 
-- [ ] 4.1 Start the release on a clean Linux Docker host using the runbook, separate Telegram staging credentials and sales off. Ingest a permitted clip, run translation and render, approve and publish both renditions, and verify playable Persian subtitles, selected-quality delivery and scheduled deletion. Include a valid media file above the cloud upload limit and verify private admin access.
+- [ ] 4.1 Start the release on a clean Linux Docker host using the runbook, separate Telegram staging credentials and sales off. Ingest a permitted clip, run translation and render, approve and publish both renditions, and verify playable Persian subtitles, selected-quality delivery and scheduled deletion. Include a valid media file above the cloud upload limit and verify authenticated HTTPS admin access.
   Remaining: repeat release acceptance on a clean Linux Docker host; the Docker Desktop exercise, recipient-side playback and synthetic 51 MB upload passed locally. The inspected Coolify host has existing workloads and is below the documented resource target.
 - [x] 4.2 Recreate services with queued work, verify recovery without a second polling instance, and confirm test delivery from the restored staging installation. Record the release identifiers, checks and outcomes before declaring deployment readiness.

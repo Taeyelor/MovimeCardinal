@@ -2,6 +2,7 @@
 !Dockerfile
 !pyproject.toml
 !deploy/requirements.txt
+!deploy/nginx.coolify.conf
 !cardinal/**/*.py
 !cardinal/migrations/*.sql
 !cardinal/admin_templates/*.html

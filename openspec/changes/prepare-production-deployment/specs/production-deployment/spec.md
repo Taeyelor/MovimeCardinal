@@ -11,18 +11,18 @@ The production release SHALL start from versioned deployment inputs on a support
 
 #### Scenario: Fresh installation
 - **WHEN** an operator deploys the release on an empty host with valid settings and required external credentials
-- **THEN** PostgreSQL, the bot, worker, private panel and local Telegram Bot API become ready without using developer-machine binaries or manual shell sessions
+- **THEN** PostgreSQL, the bot, worker, authenticated panel and local Telegram Bot API become ready without using developer-machine binaries or manual shell sessions
 
 #### Scenario: Migration fails
 - **WHEN** the migration exits unsuccessfully
 - **THEN** application services for that release do not start and the operator can identify the failed migration
 
-### Requirement: Private service access
-The production release SHALL provide access to the panel over HTTPS on a private network, keep PostgreSQL and the local Telegram Bot API off host-published ports, and obtain credentials at runtime.
+### Requirement: Protected service access
+The production release SHALL provide authenticated panel access over HTTPS, support a public Coolify hostname or a private network, keep PostgreSQL and the local Telegram Bot API off host-published ports, and obtain credentials at runtime.
 
 #### Scenario: Network exposure and secret check
 - **WHEN** an operator inspects the built images and sample settings and checks access from an untrusted network
-- **THEN** credentials are absent from the artifacts, the panel is unreachable from that network, and neither PostgreSQL nor the local Telegram Bot API has a published port
+- **THEN** credentials are absent from the artifacts, the panel requires authentication over HTTPS, and neither PostgreSQL nor the local Telegram Bot API has a published port
 
 ### Requirement: Media pipeline on Linux
 The production release SHALL support ingest, Persian subtitle rendering and delivery of full episodes via the local Telegram Bot API.
