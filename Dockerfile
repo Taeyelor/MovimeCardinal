@@ -23,7 +23,7 @@ COPY deploy/nginx.coolify.conf /etc/nginx/conf.d/default.conf
 FROM app AS worker
 USER root
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg fontconfig \
+    && apt-get install -y --no-install-recommends ffmpeg fontconfig aria2 \
     && rm -rf /var/lib/apt/lists/*
 ADD --checksum=sha256:b69fd4c680b8f3f225feabcc655a2c585d97627b8f5f5c0f9985e894069f3a56 https://raw.githubusercontent.com/rastikerdar/vazirmatn/v33.003/fonts/ttf/Vazirmatn-Regular.ttf /usr/local/share/fonts/Vazirmatn-Regular.ttf
 RUN chmod 644 /usr/local/share/fonts/Vazirmatn-Regular.ttf && fc-cache -f

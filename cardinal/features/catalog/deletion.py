@@ -10,6 +10,7 @@ from .covers import NAME, root as cover_root
 from ...coordination import PUBLICATION_LOCK
 from .availability import deletion_requested
 from ...telegram import Telegram, TelegramRejected, TelegramUncertain
+from ..ingestion.paths import download_root
 
 
 class CleanupPending(RuntimeError):
@@ -189,6 +190,14 @@ def managed_files(db, anime_id):
                     if temporary.is_dir() and not temporary.is_symlink():
                         files.update(temporary / name for name in
                                      ("720.mp4", "1080.mp4", "subtitle.ass", "fonts/Vazirmatn.ttf"))
+    downloads_root = download_root()
+    for episode_id in episode_ids:
+        directory = downloads_root / str(episode_id)
+        if directory.is_symlink() or not directory.is_dir():
+            continue
+        for item in directory.rglob("*"):
+            if item.is_file() or item.is_symlink():
+                files.add(item.absolute())
     cover = db.execute("SELECT cover_path FROM animes WHERE id=%s", (anime_id,)).fetchone()[0]
     if cover:
         if not NAME.fullmatch(cover):
@@ -234,9 +243,9 @@ def finalize_records(db, anime_id):
     db.execute("DELETE FROM anime_links WHERE target_anime_id=%s", (anime_id,))
     db.execute("""
         DELETE FROM jobs WHERE
-          (kind IN ('intake','translate','proofread','render','admin_publish')
+          (kind IN ('intake','translate','proofread','render','admin_publish','download')
            AND payload->>'episode_id' IN (SELECT id::text FROM episodes WHERE anime_id=%s))
-          OR (kind='admin_catalog_refresh' AND payload->>'anime_id'=%s)
+          OR (kind IN ('admin_catalog_refresh','rss_check') AND payload->>'anime_id'=%s)
     """, (anime_id, str(anime_id)))
     db.execute("DELETE FROM renditions WHERE episode_id IN (SELECT id FROM episodes WHERE anime_id=%s)",
                (anime_id,))

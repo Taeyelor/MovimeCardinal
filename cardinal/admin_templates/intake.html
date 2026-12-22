@@ -8,14 +8,16 @@
 {% set subtitles = files|rejectattr('1')|list %}
 <section class="card form-panel">
   {% if not animes %}<p class="notice">ابتدا <a href="{{ url_for('content.anime') }}">یک انیمه ثبت کنید</a>.</p>{% endif %}
-  {% if not videos %}<p class="notice">فایل ویدیویی در پوشهٔ ورودی پیدا نشد. فایل را روی میزبان در پوشهٔ ورودی قرار دهید و این صفحه را تازه کنید.</p>{% endif %}
+  {% if not videos %}<p class="notice">فایل ویدیویی در پوشهٔ ورودی نیست. فایل را در پوشهٔ ورودی قرار دهید یا برای انیمهٔ بدون RSS لینک magnet وارد کنید.</p>{% endif %}
   <form class="fields" method="post">
     {{ csrf() }}
     <div class="columns">
       <label>انیمه <select name="anime" required><option value="">انتخاب انیمه</option>{% for id, title in animes %}<option value="{{ id }}" {% if values.get('anime') == id|string %}selected{% endif %}>{{ title }}</option>{% endfor %}</select></label>
       <label>شمارهٔ قسمت <input type="number" name="number" min="1" required value="{{ values.get('number', '') }}" inputmode="numeric"></label>
     </div>
-    <label>فایل ویدیو <select name="video" required><option value="">انتخاب ویدیو</option>{% for name, is_video in videos %}<option value="{{ name }}" {% if values.get('video') == name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+    <label>لینک magnet (برای انیمهٔ بدون RSS) <input name="magnet" dir="ltr" value="{{ values.get('magnet', '') }}" placeholder="magnet:?xt=urn:btih:..." aria-describedby="magnet-hint"></label>
+    <small id="magnet-hint" class="muted">اگر لینک magnet وارد کنید، فایل ویدیوی زیر لازم نیست و دانلود خودکار آغاز می‌شود.</small>
+    <label>یا فایل ویدیو <select name="video"><option value="">انتخاب ویدیو</option>{% for name, is_video in videos %}<option value="{{ name }}" {% if values.get('video') == name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
     <fieldset class="fields"><legend>منبع زیرنویس</legend>
       <label>فایل جدا <select name="subtitle"><option value="">استفاده از زیرنویس داخل ویدیو</option>{% for name, is_video in subtitles %}<option value="{{ name }}" {% if values.get('subtitle') == name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
       <details {% if values.get('stream') %}open{% endif %}><summary>انتخاب مسیر زیرنویس داخل ویدیو</summary>
@@ -23,7 +25,7 @@
         <small id="stream-hint" class="muted">فقط اگر فایل جدا انتخاب نکرده‌اید. با خالی گذاشتن این فیلد، اولین مسیر سازگار انتخاب می‌شود.</small>
       </details>
     </fieldset>
-    <div class="actions"><button {% if not animes or not videos %}disabled{% endif %}>ثبت و شروع پردازش</button><a class="button secondary" href="{{ url_for('content.listing') }}">انصراف</a></div>
+    <div class="actions"><button {% if not animes %}disabled{% endif %}>ثبت و شروع پردازش</button><a class="button secondary" href="{{ url_for('content.listing') }}">انصراف</a></div>
   </form>
 </section>
 {% endblock %}

@@ -3,6 +3,7 @@ from threading import Thread
 from .features.catalog.availability import process_episode
 from .features.catalog.deletion import run_deletion
 from .features.delivery.operations import delete_delivery
+from .features.ingestion import download, scheduler
 from .features.localization import intake, localize, render
 from .features.publication.worker import run_catalog_refresh, run_publication
 from .features.subscriptions import worker as subscription_worker
@@ -21,6 +22,8 @@ def handlers(settings):
         "trx_expire": lambda payload: subscription_worker.update_order(settings, payload["order_id"]),
         "trx_notice": lambda payload: subscription_worker.update_order(settings, payload["order_id"], Telegram.from_env()),
         "intake": lambda payload: process_episode(settings, intake.process, payload["episode_id"]),
+        "download": lambda payload: download.process(settings, payload),
+        "rss_check": lambda payload: scheduler.check(settings, payload["anime_id"]),
         "translate": lambda payload: process_episode(settings, localize.process, payload["episode_id"]),
         "proofread": lambda payload: process_episode(settings, localize.proofread, payload["episode_id"]),
         "render": lambda payload: process_episode(settings, render.process, payload["episode_id"],
@@ -33,4 +36,5 @@ def handlers(settings):
 
 def run(settings, stopped):
     Thread(target=subscription_worker.monitor, args=(settings, stopped), daemon=True).start()
+    Thread(target=scheduler.monitor, args=(settings, stopped), daemon=True).start()
     run_workers(settings, stopped, handlers(settings))

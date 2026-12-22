@@ -5,10 +5,13 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from threading import Thread
 
 import psycopg
 
-from ...jobs import enqueue
+from ...jobs import enqueue, update_progress
+from ..ingestion.paths import download_root
+from . import render_settings
 
 
 PROFILES = {720: (1280, 26, "96k"), 1080: (1920, 24, "128k")}
@@ -65,7 +68,42 @@ def validate(path, height):
         raise RenderError(f"Invalid {height}p rendition.")
 
 
-def render_video(source, subtitles, destination, font):
+def run_render(args, cwd, timeout, callback, duration, index, height):
+    with tempfile.TemporaryFile(mode="w+t", encoding="utf-8") as errors:
+        process = subprocess.Popen(args, cwd=cwd, stdout=subprocess.PIPE, stderr=errors,
+                                   text=True, bufsize=1)
+
+        def read_progress():
+            last = None
+            for line in process.stdout:
+                key, separator, value = line.strip().partition("=")
+                if separator and key == "out_time_us" and duration > 0:
+                    try:
+                        fraction = max(0, min(1, int(value) / 1000000 / duration))
+                        percent = int((index + fraction) * 50)
+                        if percent != last:
+                            callback(percent, f"{height}p")
+                            last = percent
+                    except ValueError:
+                        continue
+
+        reader = Thread(target=read_progress, daemon=True)
+        reader.start()
+        try:
+            code = process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+            reader.join()
+            raise
+        reader.join()
+        if code:
+            errors.seek(0)
+            lines = errors.read().strip().splitlines()
+            raise RenderError(lines[-1] if lines else "Media command failed.")
+
+
+def render_video(source, subtitles, destination, font, options=None, callback=None):
     source = Path(source).resolve()
     destination = Path(destination).resolve()
     font = Path(font).resolve()
@@ -74,26 +112,33 @@ def render_video(source, subtitles, destination, font):
     filters = run(["ffmpeg", "-hide_banner", "-filters"])
     if not re.search(r"^\s*\S+\s+ass\s+V->V", filters, re.MULTILINE):
         raise RenderError("FFmpeg must provide the libass ass filter.")
-    if not any(track["codec_type"] == "audio" for track in probe(source)["streams"]):
+    source_info = probe(source)
+    if not any(track["codec_type"] == "audio" for track in source_info["streams"]):
         raise RenderError("The source has no audio stream.")
+    try:
+        duration = float(source_info["format"].get("duration", 0))
+    except (ValueError, TypeError):
+        duration = 0
+    options = render_settings.validate(options or {"preset": "fast", "crf_720": 26, "crf_1080": 24, "threads": 2})
+    callback = callback or (lambda percent, detail: None)
     destination.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="render-", dir=destination) as directory:
         work = Path(directory)
         (work / "subtitle.ass").write_text(apply_font(subtitles), encoding="utf-8")
         (work / "fonts").mkdir()
         shutil.copyfile(font, work / "fonts" / "Vazirmatn.ttf")
-        for height, (width, crf, audio_rate) in PROFILES.items():
+        for index, (height, (width, _, audio_rate)) in enumerate(PROFILES.items()):
             output = work / f"{height}.mp4"
             video_filter = (
                 f"scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2,"
                 f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,ass=subtitle.ass:fontsdir=fonts"
             )
-            run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(source),
+            run_render(["ffmpeg", "-nostdin", "-v", "error", "-progress", "pipe:1", "-nostats", "-i", str(source),
                  "-map", "0:v:0", "-map", "0:a:0", "-vf", video_filter,
-                 "-c:v", "libx265", "-preset", "medium", "-crf", str(crf),
-                 "-x265-params", "aq-mode=3", "-pix_fmt", "yuv420p", "-tag:v", "hvc1",
+                 "-c:v", "libx265", "-preset", options["preset"], "-crf", str(options[f"crf_{height}"]),
+                 "-x265-params", f"aq-mode=3:pools={options['threads']}:frame-threads=1", "-pix_fmt", "yuv420p", "-tag:v", "hvc1",
                  "-c:a", "aac", "-b:a", audio_rate, "-movflags", "+faststart", str(output)],
-                cwd=work, timeout=7200)
+                cwd=work, timeout=21600, callback=callback, duration=duration, index=index, height=height)
             validate(output, height)
         for height in PROFILES:
             (work / f"{height}.mp4").replace(destination / f"{height}.mp4")
@@ -105,12 +150,14 @@ def process(settings, episode_id, attempt=1):
         row = connection.execute("""
             SELECT source_path, proofread_ass, render_status FROM episodes WHERE id = %s
         """, (episode_id,)).fetchone()
+        options = render_settings.current(connection)
     if row is None or row[2] != "pending":
         return
     if row[1] is None:
         raise RenderError("Proofreading must finish before rendering.")
     directory = Path(os.environ.get("CARDINAL_MEDIA_DIR", "var/media")) / str(episode_id) / str(attempt)
-    outputs = render_video(row[0], row[1], directory, os.environ.get("CARDINAL_FONT_PATH", ""))
+    outputs = render_video(row[0], row[1], directory, os.environ.get("CARDINAL_FONT_PATH", ""), options,
+                           lambda percent, detail: update_progress(settings, episode_id, "render", percent, detail))
     with psycopg.connect(settings.database_url) as connection:
         status = connection.execute("SELECT render_status FROM episodes WHERE id = %s FOR UPDATE",
                                     (episode_id,)).fetchone()[0]
@@ -158,3 +205,18 @@ def review(connection, episode_id, action):
             validate(path, height)
     connection.execute("UPDATE episodes SET render_status = %s WHERE id = %s",
                        ("ready" if action == "approve" else "rejected", episode_id))
+    if action == "approve":
+        cleanup_source(connection, episode_id)
+
+
+def cleanup_source(connection, episode_id):
+    row = connection.execute("""
+        SELECT source_origin, download_dir FROM episodes WHERE id = %s
+    """, (episode_id,)).fetchone()
+    if not row or row[0] != "torrent" or not row[1]:
+        return
+    directory = Path(row[1]).resolve()
+    root = download_root()
+    if directory == root or not directory.is_relative_to(root):
+        return
+    shutil.rmtree(directory, ignore_errors=True)

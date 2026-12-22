@@ -4,16 +4,25 @@
 {% block content %}
 {{ back(url_for('content.listing'), 'مدیریت محتوا') }}
 <div class="page-heading"><div><p class="eyebrow">قسمت {{ info[1] }}</p><h1>{{ info[0] }}</h1></div>
-  {{ badge('published' if info[7] else 'failed' if info[6] else info[2]) }}</div>
+  {{ badge('published' if info[7] else 'failed' if (info[6] or info[9]) else info[2]) }}</div>
 {% if info[6] %}<p class="notice notice-error" role="alert"><strong>ورود قسمت ناموفق بود.</strong> {{ info[6] }}</p>{% endif %}
+{% if info[9] %}<p class="notice notice-error" role="alert"><strong>دانلود ناموفق بود.</strong> {{ info[9] }}</p>{% endif %}
 <section class="card">
   <div class="panel-heading"><h2>وضعیت تولید</h2>{% if not info[7] %}<a href="{{ url_for('content.episode', episode_id=episode_id) }}">تازه‌سازی وضعیت</a>{% endif %}</div>
-  <ol class="steps">
-  {% for kind, label, done in [('intake','ورود فایل',info[3]),('translate','ترجمه',info[4]),('proofread','ویرایش فارسی',info[5]),('render','رندر',info[2] != 'pending'),('publish','انتشار',info[7])] %}
-    {% set job_status, error = states.get(kind, ('pending', none)) %}
+  <ol class="steps" data-live-block="episode-steps">
+  {% set step_items = ([('download','دانلود', info[8] == 'ready')] if info[10] == 'torrent' else []) + [('intake','ورود فایل',info[3]),('translate','ترجمه',info[4]),('proofread','ویرایش فارسی',info[5]),('render','رندر',info[2] != 'pending'),('publish','انتشار',info[7])] %}
+  {% for kind, label, done in step_items %}
+    {% set job_status, error, percent, detail = states.get(kind, ('pending', none, none, none)) %}
     <li><span class="step-dot" aria-hidden="true">{{ loop.index }}</span><strong>{{ label }}</strong>
-      {{ badge('done' if done else 'failed' if kind == 'intake' and info[6] else job_status) }}
-      {% if error and not done %}<small class="muted">پردازش این مرحله با خطا روبه‌رو شد.</small>{% endif %}</li>
+      {{ badge('done' if done else 'failed' if (kind == 'intake' and info[6]) or (kind == 'download' and info[9]) else job_status) }}
+      {% if kind in ('download','render') and job_status == 'running' and not done %}
+        <progress max="100" {% if percent is not none %}value="{{ percent }}"{% endif %} aria-label="پیشرفت {{ label }}"></progress>
+        <small>{% if percent is not none %}{{ percent }}٪{% else %}در حال محاسبه{% endif %} {{ detail or '' }}</small>
+      {% endif %}
+      {% if error and not done %}<small class="muted">{{ 'خطای تلاش قبلی:' if job_status in ('running', 'pending') else 'علت خطا:' }}
+        {% if error == 'TimeoutExpired' %}یکی از مراحل رندر از زمان مجاز بیشتر طول کشید.
+        {% elif error == 'RenderError' %}رندر ناموفق بود؛ جزئیات این خطای قدیمی ثبت نشده است.
+        {% else %}{{ error }}{% endif %}</small>{% endif %}</li>
   {% endfor %}
   </ol>
   {% if info[2] == 'ready' and 'publish' in g.permissions %}<a class="button" href="{{ url_for('publications.episode', episode_id=episode_id) }}">مدیریت انتشار</a>{% endif %}
@@ -40,4 +49,5 @@
   </form>
   {% endif %}
 </section>
+<script src="{{ url_for('static', filename='progress.js') }}" defer></script>
 {% endblock %}

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from 'ui.html' import csrf, back with context %}
+{% block title %}تنظیمات رندر · Cardinal{% endblock %}
+{% block content %}
+{{ back(url_for('content.listing'), 'مدیریت محتوا') }}
+<div class="page-heading"><div><h1>تنظیمات رندر</h1><p>تغییرات از رندر بعدی اعمال می‌شوند.</p></div></div>
+<section class="card">
+  <p>پردازنده در دسترس: {{ resources.cpu_count }} هسته؛ حافظه: {% if resources.memory_bytes %}{{ (resources.memory_bytes / 1073741824)|round(1) }} گیگابایت{% else %}نامشخص{% endif %}</p>
+  <form method="post">{{ csrf() }}<button class="secondary" name="action" value="recommend">بررسی منابع و دریافت پیشنهاد مدل</button></form>
+  {% if suggested %}<p class="notice">این پیشنهاد هنوز ذخیره نشده است؛ مقادیر را بررسی کنید.</p>{% endif %}
+  <form method="post" class="fields">{{ csrf() }}
+    <label>سرعت کدگذاری <select name="preset">{% for preset in presets %}<option value="{{ preset }}" {% if preset == values.preset %}selected{% endif %}>{{ preset }}</option>{% endfor %}</select></label>
+    <label>CRF کیفیت 720p <input type="number" name="crf_720" min="18" max="32" value="{{ values.crf_720 }}" required></label>
+    <label>CRF کیفیت 1080p <input type="number" name="crf_1080" min="18" max="32" value="{{ values.crf_1080 }}" required></label>
+    <label>تعداد رشته‌های پردازش <input type="number" name="threads" min="1" max="64" value="{{ values.threads }}" required></label>
+    <p class="muted">CRF کمتر کیفیت و حجم بیشتری دارد؛ سرعت بالاتر ممکن است حجم را افزایش دهد.</p>
+    <button name="action" value="save">ذخیره تنظیمات</button>
+  </form>
+</section>
+{% endblock %}

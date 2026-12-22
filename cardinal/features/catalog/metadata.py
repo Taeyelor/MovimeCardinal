@@ -14,11 +14,13 @@ def add_anime(connection, title, synopsis, glossary):
 CATALOG_FIELDS = (
     "title_fa", "title_original", "synopsis_fa", "cover_path", "release_year",
     "release_season", "status", "genres", "themes", "creators", "studios",
-    "source_type", "age_rating",
+    "source_type", "age_rating", "rss_url", "release_day",
 )
 SEASONS = {"spring": "بهار", "summer": "تابستان", "autumn": "پاییز", "winter": "زمستان"}
 STATUSES = {"upcoming": "در انتظار پخش", "ongoing": "در حال پخش",
             "completed": "پایان‌یافته", "hiatus": "متوقف‌شده", "cancelled": "لغوشده"}
+WEEKDAYS = {5: "شنبه", 6: "یکشنبه", 0: "دوشنبه", 1: "سه‌شنبه",
+            2: "چهارشنبه", 3: "پنجشنبه", 4: "جمعه"}
 
 
 def save_anime(connection, title, synopsis, glossary, anime_id=None, *, metadata=None):
@@ -44,6 +46,20 @@ def save_anime(connection, title, synopsis, glossary, anime_id=None, *, metadata
                 raise CatalogError("سال انتشار باید عدد باشد.") from None
             if value is not None and not 1800 <= value <= 9999:
                 raise CatalogError("سال انتشار معتبر نیست.")
+        elif key == "release_day":
+            if value in (None, ""):
+                value = None
+            else:
+                try:
+                    value = int(value)
+                except (TypeError, ValueError):
+                    raise CatalogError("روز انتشار معتبر نیست.") from None
+                if value not in WEEKDAYS:
+                    raise CatalogError("روز انتشار معتبر نیست.")
+        elif key == "rss_url":
+            value = (value or "").strip() or None
+            if value is not None and not value.lower().startswith(("http://", "https://")):
+                raise CatalogError("نشانی فید RSS باید با http یا https شروع شود.")
         else:
             value = value.strip() or None if value is not None else None
             if ((key == "release_season" and value and value not in SEASONS)

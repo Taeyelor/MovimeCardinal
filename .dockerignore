@@ -7,3 +7,4 @@
 !cardinal/migrations/*.sql
 !cardinal/admin_templates/*.html
 !cardinal/admin_static/*.css
+!cardinal/admin_static/*.js

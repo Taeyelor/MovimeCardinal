@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from 'ui.html' import csrf, back with context %}
+{% block title %}فید RSS · Cardinal{% endblock %}
+{% block content %}
+{{ back(url_for('content.anime', anime_id=anime_id), 'ویرایش انیمه') }}
+<div class="page-heading"><div><h1>فید RSS · {{ info.title }}</h1><p>فید را دریافت کنید، یک نمونه انتخاب کنید و الگوی قسمت‌های جدید را تأیید کنید.</p></div></div>
+{% if not info.rss_url %}
+  <p class="notice">ابتدا نشانی فید RSS را در <a href="{{ url_for('content.anime', anime_id=anime_id) }}">ویرایش انیمه</a> ثبت کنید.</p>
+{% else %}
+<section class="card">
+  <p>نشانی فید: <bdi dir="ltr">{{ info.rss_url }}</bdi></p>
+  <p>روز انتشار: {{ weekdays.get(info.release_day, 'نامشخص') }}</p>
+  <p>وضعیت الگو: {{ 'فعال' if info.rss_pattern_state == 'active' else 'پیش‌نویس' if info.rss_pattern_state == 'draft' else 'ثبت نشده' }}</p>
+  <form method="post">{{ csrf() }}<input type="hidden" name="action" value="fetch"><button>دریافت لیست فید</button></form>
+</section>
+{% if items is not none %}
+<section class="card">
+  <div class="panel-heading"><h2>آیتم‌های فید</h2></div>
+  {% if items %}
+  <form method="post">{{ csrf() }}<input type="hidden" name="action" value="generate">
+    <div class="fields">
+    {% for item in items %}
+      <label><input type="radio" name="sample_title" value="{{ item.title }}" required> <bdi dir="ltr">{{ item.title }}</bdi></label>
+    {% endfor %}
+    </div>
+    <div class="actions"><button>ساخت الگو با مدل</button></div>
+  </form>
+  {% else %}<p class="muted">آیتمی در فید پیدا نشد.</p>{% endif %}
+</section>
+{% endif %}
+{% if info.rss_pattern %}
+<section class="card">
+  <div class="panel-heading"><h2>الگو</h2></div>
+  <form method="post">{{ csrf() }}<input type="hidden" name="action" value="activate">
+    <label>الگوی تطبیق (با گروه نام‌دار episode) <textarea name="pattern" dir="ltr" rows="3">{{ info.rss_pattern }}</textarea></label>
+    {% if preview is not none %}
+      <h3>پیش‌نمایش روی فید فعلی</h3>
+      {% if preview %}
+      <ul>{% for match in preview %}<li><bdi dir="ltr">{{ match.title }}</bdi> — قسمت {{ match.episode }}</li>{% endfor %}</ul>
+      {% else %}<p class="notice">الگو با هیچ آیتمی از فید فعلی تطبیق نیافت.</p>{% endif %}
+    {% endif %}
+    <div class="actions"><button>تأیید و فعال‌سازی الگو</button></div>
+  </form>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

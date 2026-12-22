@@ -3,7 +3,7 @@
 {% block title %}مدیریت محتوا · Cardinal{% endblock %}
 {% block content %}
 <div class="page-heading"><div><p class="eyebrow">خط تولید</p><h1>مدیریت محتوا</h1><p>وضعیت قسمت‌ها را دنبال کنید یا قسمت تازه‌ای وارد صف کنید.</p></div>
-  <div class="actions"><a class="button secondary" href="{{ url_for('content.anime') }}">انیمهٔ جدید</a><a class="button" href="{{ url_for('content.intake') }}">{{ icon('plus', 18) }} ثبت قسمت</a></div></div>
+  <div class="actions"><a class="button secondary" href="{{ url_for('content.rendering_settings') }}">تنظیمات رندر</a><a class="button secondary" href="{{ url_for('content.anime') }}">انیمهٔ جدید</a><a class="button" href="{{ url_for('content.intake') }}">{{ icon('plus', 18) }} ثبت قسمت</a></div></div>
 <section class="card">
   <div class="panel-heading"><h2>قسمت‌ها</h2><span class="muted">{{ episodes|length }} نتیجه</span></div>
   <nav class="filter" aria-label="وضعیت قسمت">
@@ -13,9 +13,19 @@
   </nav>
   {% if episodes %}
   <div class="table-wrap"><table><thead><tr><th scope="col">انیمه</th><th scope="col">قسمت</th><th scope="col">وضعیت</th><th scope="col">اقدام</th></tr></thead>
-  <tbody>{% for id, title, number, status, published, intake_error in episodes %}
-    <tr><th scope="row">{{ title }}</th><td>{{ number }}</td><td>{{ badge('published' if published else 'failed' if intake_error else status) }}</td>
-      <td><a href="{{ url_for('content.episode', episode_id=id) }}">{{ 'بازبینی' if status == 'review' else 'جزئیات' }} <span class="sr-only">{{ title }}، قسمت {{ number }}</span></a></td></tr>
+  <tbody>{% for episode in episodes %}
+    <tr><th scope="row">{{ episode.title_en }}</th><td>{{ episode.episode_num }}</td><td data-live-block="episode-{{ episode.id }}">
+      {% set labels = {'download':'دانلود', 'intake':'ورود فایل', 'translate':'ترجمه', 'proofread':'ویرایش فارسی', 'render':'رندر'} %}
+      {% if episode.published_at or episode.render_status in ('review','ready','rejected') %}
+        {{ badge('published' if episode.published_at else episode.render_status) }}
+      {% elif episode.kind %}
+        <strong>{{ labels[episode.kind] }}</strong> {{ badge('failed' if episode.job_status == 'failed' else episode.job_status) }}
+        {% if episode.kind in ('download','render') and episode.job_status == 'running' %}
+          <progress max="100" {% if episode.progress_percent is not none %}value="{{ episode.progress_percent }}"{% endif %} aria-label="پیشرفت {{ labels[episode.kind] }}"></progress>
+          <small>{% if episode.progress_percent is not none %}{{ episode.progress_percent }}٪{% else %}در حال محاسبه{% endif %} {{ episode.progress_detail or '' }}</small>
+        {% endif %}
+      {% else %}{{ badge('failed' if episode.intake_failed or episode.download_failed else episode.render_status) }}{% endif %}</td>
+      <td><a href="{{ url_for('content.episode', episode_id=episode.id) }}">{{ 'بازبینی' if episode.render_status == 'review' else 'جزئیات' }} <span class="sr-only">{{ episode.title_en }}، قسمت {{ episode.episode_num }}</span></a></td></tr>
   {% endfor %}</tbody></table></div>
   {% else %}<div class="empty">{{ icon('content', 26) }}<p>{{ 'قسمتی با این وضعیت وجود ندارد.' if state else 'هنوز قسمتی ثبت نشده است.' }}</p>
   {% if state %}<a href="{{ url_for('content.listing') }}">نمایش همهٔ قسمت‌ها</a>{% endif %}</div>{% endif %}
@@ -31,4 +41,5 @@
   <ul class="resource-list">{% for id, title in deletions %}<li><a href="{{ url_for('content.delete_anime', anime_id=id) }}">{{ title }}</a></li>{% endfor %}</ul>
 </section>
 {% endif %}
+<script src="{{ url_for('static', filename='progress.js') }}" defer></script>
 {% endblock %}

@@ -12,13 +12,20 @@ class IntakeError(ValueError):
     pass
 
 
-def register(connection, anime_id, episode_num, source, subtitle=None, subtitle_index=None):
+def register(connection, anime_id, episode_num, source=None, subtitle=None, subtitle_index=None,
+             *, magnet=None):
     if episode_num < 1 or (subtitle and subtitle_index is not None):
         raise IntakeError("Use a positive episode number and choose one subtitle source.")
     if subtitle_index is not None and subtitle_index < 0:
         raise IntakeError("Subtitle stream index must be nonnegative.")
     if not active_anime(connection, anime_id):
         raise IntakeError("Anime is not registered.")
+    if magnet is not None:
+        if source is not None:
+            raise IntakeError("Choose either a video file or a magnet link.")
+        return _register_magnet(connection, anime_id, episode_num, magnet)
+    if source is None:
+        raise IntakeError("Video file not found.")
     source = Path(source).resolve()
     if not source.is_file():
         raise IntakeError("Video file not found.")
@@ -34,6 +41,25 @@ def register(connection, anime_id, episode_num, source, subtitle=None, subtitle_
         SELECT id FROM episodes WHERE anime_id = %s AND episode_num = %s
     """, (anime_id, episode_num)).fetchone()[0]
     enqueue(connection, f"intake:{episode_id}", "media", "intake", {"episode_id": episode_id})
+    return episode_id
+
+
+def _register_magnet(connection, anime_id, episode_num, magnet):
+    magnet = magnet.strip()
+    if not magnet.startswith("magnet:"):
+        raise IntakeError("Magnet link must start with magnet:.")
+    connection.execute("""
+        INSERT INTO episodes (anime_id, episode_num, source_origin, download_state)
+        VALUES (%s, %s, 'torrent', 'pending')
+        ON CONFLICT (anime_id, episode_num) DO NOTHING
+    """, (anime_id, episode_num))
+    episode_id, origin, state = connection.execute("""
+        SELECT id, source_origin, download_state FROM episodes
+        WHERE anime_id = %s AND episode_num = %s
+    """, (anime_id, episode_num)).fetchone()
+    if origin == "torrent" and state != "ready":
+        enqueue(connection, f"download:{episode_id}", "media", "download",
+                {"episode_id": episode_id, "source": magnet})
     return episode_id
 
 

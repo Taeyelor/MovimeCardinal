@@ -30,6 +30,11 @@
     <label>سازندگان (هر خط: نام | نقش) <textarea name="creators" rows="3">{% for item in values.creators or [] %}{{ item.name }} | {{ item.role }}{{ '\n' if not loop.last }}{% endfor %}</textarea></label>
     <label>نوع منبع <input name="source_type" dir="auto" value="{{ values.source_type or '' }}" placeholder="مثلاً لایت‌ناول"></label>
     <label>ردهٔ سنی <input name="age_rating" dir="auto" value="{{ values.age_rating or '' }}"></label>
+    <label>نشانی فید RSS <input name="rss_url" dir="ltr" value="{{ values.rss_url or '' }}" placeholder="https://..."></label>
+    <label>روز انتشار <select name="release_day">
+      <option value="">نامشخص</option>
+      {% for key, caption in weekdays.items() %}<option value="{{ key }}" {% if values.release_day == key %}selected{% endif %}>{{ caption }}</option>{% endfor %}
+    </select></label>
     <label>واژه‌نامه (JSON) <textarea name="glossary" dir="ltr" rows="5">{{ values.glossary|tojson(indent=2) }}</textarea></label>
     {% if targets %}
     <fieldset class="fields">
@@ -52,6 +57,7 @@
 </section>
 {% if anime_id %}
 <section class="card">
+  <a class="button secondary" href="{{ url_for('content.anime_rss', anime_id=anime_id) }}">فید RSS و الگو</a>
   <a class="button secondary danger" href="{{ url_for('content.delete_anime', anime_id=anime_id) }}">حذف انیمه</a>
 </section>
 {% endif %}

@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from threading import Event, Thread
 from time import monotonic
+from subprocess import TimeoutExpired
 
 import psycopg
 from psycopg.types.json import Jsonb
@@ -12,6 +13,17 @@ from .health import mark
 
 LEASE_SECONDS = 60
 MAX_ATTEMPTS = 5
+
+
+def job_error(job, error):
+    if job.kind == "render":
+        from .features.localization.render import RenderError
+
+        if isinstance(error, TimeoutExpired):
+            return f"زمان مجاز یکی از مراحل رندر ({error.timeout} ثانیه) به پایان رسید."
+        if isinstance(error, RenderError):
+            return str(error)[:1000] or "خطای نامشخص در رندر."
+    return type(error).__name__
 
 
 @dataclass(frozen=True)
@@ -30,6 +42,18 @@ def enqueue(connection, key, lane, kind, payload, delay=0):
     """, (key, lane, kind, Jsonb(payload), delay))
 
 
+def update_progress(settings, episode_id, kind, percent, detail=None):
+    try:
+        with psycopg.connect(settings.database_url, connect_timeout=5) as connection:
+            connection.execute("""
+                UPDATE jobs SET progress_percent=%s, progress_detail=%s WHERE id=(
+                    SELECT id FROM jobs WHERE kind=%s AND status='running'
+                      AND payload->>'episode_id'=%s ORDER BY id DESC LIMIT 1)
+            """, (max(0, min(100, int(percent))), detail, kind, str(episode_id)))
+    except psycopg.Error:
+        pass
+
+
 def claim(connection, lane):
     connection.execute("""
         UPDATE jobs SET status = 'failed', lease_until = NULL,
@@ -46,6 +70,7 @@ def claim(connection, lane):
             ORDER BY available_at, id FOR UPDATE SKIP LOCKED LIMIT 1
         )
         UPDATE jobs SET status = 'running', attempts = attempts + 1,
+            progress_percent = NULL, progress_detail = NULL,
             lease_until = clock_timestamp() + %s * interval '1 second'
         FROM candidate WHERE jobs.id = candidate.id
         RETURNING jobs.id, jobs.kind, jobs.payload, jobs.attempts
@@ -100,7 +125,7 @@ def run_workers(settings: Settings, stopped: Event, handlers: dict) -> None:
             try:
                 handlers[job.kind](job.payload)
             except Exception as exc:
-                error = type(exc).__name__
+                error = job_error(job, exc)
             finally:
                 completed.set()
                 lease.join()

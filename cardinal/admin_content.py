@@ -10,9 +10,11 @@ from .admin import change, connect, permitted
 from .features.catalog.deletion import deletion_preview, request_deletion, retry_deletion
 from .features.catalog.entries import MAX_LINKS, save_links
 from .features.catalog.covers import cover_path, store_cover
-from .features.catalog.metadata import CATALOG_FIELDS, SEASONS, STATUSES, save_anime
+from .features.catalog.metadata import CATALOG_FIELDS, SEASONS, STATUSES, WEEKDAYS, save_anime
 from .features.localization.intake import register
 from .features.localization.render import review
+from .features.localization import render_settings
+from .features.ingestion import onboarding
 
 content = Blueprint("content", __name__, url_prefix="/content")
 VIDEO_SUFFIXES = {".mkv", ".mp4", ".mov", ".webm", ".m4v"}
@@ -63,9 +65,16 @@ def listing():
             SELECT id,title_en FROM animes
             WHERE {active_title_sql("animes.id")} ORDER BY id DESC
         """).fetchall()
-        episodes = db.execute(f"""
-            SELECT e.id,a.title_en,e.episode_num,e.render_status,e.published_at,e.intake_error IS NOT NULL
+        episodes = db.cursor(row_factory=dict_row).execute(f"""
+            SELECT e.id,a.title_en,e.episode_num,e.render_status,e.published_at,
+                   e.intake_error IS NOT NULL AS intake_failed, e.download_error IS NOT NULL AS download_failed,
+                   job.kind,job.status AS job_status,job.progress_percent,job.progress_detail
             FROM episodes e JOIN animes a ON a.id=e.anime_id
+            LEFT JOIN LATERAL (
+                SELECT kind,status,progress_percent,progress_detail FROM jobs
+                WHERE kind IN ('download','intake','translate','proofread','render')
+                  AND payload->>'episode_id'=e.id::text ORDER BY id DESC LIMIT 1
+            ) job ON true
             WHERE (%s::text IS NULL OR e.render_status=%s)
               AND {active_title_sql("a.id")} ORDER BY e.id DESC
         """, (state, state)).fetchall()
@@ -176,7 +185,62 @@ def anime(anime_id):
         """, (anime_id,)).fetchall()
     links += [(None, "")] * min(2, MAX_LINKS - len(links))
     return render_template("anime.html", values=values, anime_id=anime_id,
-                           seasons=SEASONS, statuses=STATUSES, links=links, targets=targets)
+                           seasons=SEASONS, statuses=STATUSES, weekdays=WEEKDAYS,
+                           links=links, targets=targets)
+
+
+def rss_context(anime_id):
+    with connect() as db:
+        row = db.cursor(row_factory=dict_row).execute(f"""
+            SELECT coalesce(title_fa,title_en) AS title, rss_url, release_day,
+                   rss_pattern, rss_sample_title, rss_pattern_state
+            FROM animes WHERE id=%s AND {active_title_sql("animes.id")}
+        """, (anime_id,)).fetchone()
+    if row is None:
+        abort(404)
+    return row
+
+
+@content.route("/anime/<int:anime_id>/rss", methods=("GET", "POST"))
+@permitted("content")
+def anime_rss(anime_id):
+    context = rss_context(anime_id)
+    items = None
+    preview = None
+    if request.method == "POST":
+        action = request.form.get("action")
+        if action == "fetch":
+            try:
+                with connect() as db:
+                    items = onboarding.list_items(db, anime_id)
+            except ValueError as error:
+                flash(str(error))
+        elif action == "generate":
+            sample_title = request.form.get("sample_title", "").strip()
+
+            def submit(db):
+                return onboarding.draft(db, anime_id, sample_title)
+
+            result = change("anime_rss_pattern", anime_id, submit, lambda error: str(error)
+                            if isinstance(error, ValueError) else "تولید الگو انجام نشد.")
+            if result is not None:
+                context = rss_context(anime_id)
+                context["rss_pattern"], preview = result
+                flash("الگو ساخته شد. پیش‌نمایش را بررسی و تأیید کنید.", "success")
+        elif action == "activate":
+            candidate = request.form.get("pattern", "")
+
+            def submit(db):
+                return onboarding.activate(db, anime_id, candidate)
+
+            if change("anime_rss_activate", anime_id, submit, lambda error: str(error)
+                      if isinstance(error, ValueError) else "فعال‌سازی الگو انجام نشد.") is not None:
+                flash("الگو فعال شد؛ بررسی زمان‌بندی‌شدهٔ فید آغاز می‌شود.", "success")
+                return redirect(url_for("content.anime_rss", anime_id=anime_id), code=303)
+        else:
+            abort(400)
+    return render_template("anime_rss.html", anime_id=anime_id, info=context,
+                           items=items, preview=preview, weekdays=WEEKDAYS)
 
 
 @content.get("/anime/<int:anime_id>/cover")
@@ -204,6 +268,9 @@ def intake():
     def submit(db):
         anime_id = int(request.form.get("anime", ""))
         number = int(request.form.get("number", ""))
+        magnet = request.form.get("magnet", "").strip()
+        if magnet:
+            return register(db, anime_id, number, magnet=magnet)
         video = selected_file(request.form.get("video", ""), VIDEO_SUFFIXES)
         name = request.form.get("subtitle", "")
         subtitle = selected_file(name, SUBTITLE_SUFFIXES) if name else None
@@ -234,22 +301,50 @@ def episode(episode_id):
         info = db.execute(f"""
             SELECT a.title_en,e.episode_num,e.render_status,e.extracted_ass IS NOT NULL,
                    e.translated_ass IS NOT NULL,e.proofread_ass IS NOT NULL,
-                   e.intake_error,e.published_at FROM episodes e
+                   e.intake_error,e.published_at,e.download_state,e.download_error,e.source_origin
+            FROM episodes e
             JOIN animes a ON a.id=e.anime_id WHERE e.id=%s
             AND {active_title_sql("a.id")}
         """, (episode_id,)).fetchone()
         files = dict(db.execute("SELECT height,local_path FROM renditions WHERE episode_id=%s",
                                 (episode_id,)))
         state = db.execute("""
-            SELECT DISTINCT ON (kind) kind,status,last_error FROM jobs
-            WHERE kind IN ('intake','translate','proofread','render') AND payload->>'episode_id'=%s
+            SELECT DISTINCT ON (kind) kind,status,last_error,progress_percent,progress_detail FROM jobs
+            WHERE kind IN ('download','intake','translate','proofread','render') AND payload->>'episode_id'=%s
             ORDER BY kind,id DESC
         """, (str(episode_id),)).fetchall()
     if info is None:
         abort(404)
     available = {height for height, path in files.items() if rendition_file(path)}
     return render_template("episode.html", episode_id=episode_id, info=info, available=available,
-                           states={kind: (status, error) for kind, status, error in state})
+                           states={kind: (status, error, percent, detail)
+                                   for kind, status, error, percent, detail in state})
+
+
+@content.route("/render-settings", methods=("GET", "POST"))
+@permitted("content")
+def rendering_settings():
+    resources = render_settings.hardware()
+    with connect() as db:
+        values = render_settings.current(db)
+    suggested = False
+    if request.method == "POST":
+        if request.form.get("action") == "recommend":
+            try:
+                values = render_settings.recommend(resources, values)
+                suggested = True
+            except ValueError as error:
+                flash(str(error))
+        elif request.form.get("action") == "save":
+            result = change("render_settings", "render", lambda db: render_settings.save(db, request.form),
+                            lambda error: str(error))
+            if result is not None:
+                flash("تنظیمات برای رندرهای بعدی ذخیره شد.", "success")
+                return redirect(url_for("content.rendering_settings"), code=303)
+        else:
+            abort(400)
+    return render_template("render_settings.html", values=values, resources=resources,
+                           presets=render_settings.PRESETS, suggested=suggested)
 
 
 def rendition_file(name):
