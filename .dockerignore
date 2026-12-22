@@ -8,3 +8,6 @@
 !cardinal/admin_templates/*.html
 !cardinal/admin_static/*.css
 !cardinal/admin_static/*.js
+!cardinal/admin_static/*.svg
+!cardinal/admin_static/fonts/
+!cardinal/admin_static/fonts/*.woff2

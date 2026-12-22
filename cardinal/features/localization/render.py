@@ -14,7 +14,7 @@ from ..ingestion.paths import download_root
 from . import render_settings
 
 
-PROFILES = {720: (1280, 26, "96k"), 1080: (1920, 24, "128k")}
+PROFILES = {1080: (1920, 24, "128k"), 720: (1280, 26, "96k")}
 
 
 class RenderError(ValueError):
@@ -129,15 +129,21 @@ def render_video(source, subtitles, destination, font, options=None, callback=No
         shutil.copyfile(font, work / "fonts" / "Vazirmatn.ttf")
         for index, (height, (width, _, audio_rate)) in enumerate(PROFILES.items()):
             output = work / f"{height}.mp4"
+            hardsub = height == 1080
+            origin = source if hardsub else work / "1080.mp4"
             video_filter = (
-                f"scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2,"
-                f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,ass=subtitle.ass:fontsdir=fonts"
+                f"scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2"
+                f"{'' if hardsub else ':flags=lanczos'},"
+                f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1"
             )
-            run_render(["ffmpeg", "-nostdin", "-v", "error", "-progress", "pipe:1", "-nostats", "-i", str(source),
+            if hardsub:
+                video_filter += ",ass=subtitle.ass:fontsdir=fonts"
+            audio = ["-c:a", "aac", "-b:a", audio_rate] if hardsub else ["-c:a", "copy"]
+            run_render(["ffmpeg", "-nostdin", "-v", "error", "-progress", "pipe:1", "-nostats", "-i", str(origin),
                  "-map", "0:v:0", "-map", "0:a:0", "-vf", video_filter,
                  "-c:v", "libx265", "-preset", options["preset"], "-crf", str(options[f"crf_{height}"]),
                  "-x265-params", f"aq-mode=3:pools={options['threads']}:frame-threads=1", "-pix_fmt", "yuv420p", "-tag:v", "hvc1",
-                 "-c:a", "aac", "-b:a", audio_rate, "-movflags", "+faststart", str(output)],
+                 *audio, "-movflags", "+faststart", str(output)],
                 cwd=work, timeout=21600, callback=callback, duration=duration, index=index, height=height)
             validate(output, height)
         for height in PROFILES:
