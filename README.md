@@ -65,6 +65,18 @@ cardinal intake 1 1 episode.mkv --subtitle episode.srt
 
 اگر در macOS از نسخهٔ جداگانهٔ `ffmpeg-full` استفاده می‌کنید، قبل از شروع پردازشگر آن را در ابتدای مسیر اجرای همان نشست قرار دهید: `export PATH="$(brew --prefix ffmpeg-full)/bin:$PATH"`.
 
+## worker رندر خارج از سرور
+
+رندر می‌تواند روی یک سیستم دیگر و از طریق HTTPS انجام شود. سرویس `worker-api` روی سرور، کار رندر را با توکن به worker بیرونی واگذار می‌کند، فایل منبع و زیرنویس ویرایش‌شده را با پشتیبانی از ادامهٔ دانلود می‌فرستد، خروجی‌ها را با checksum تحویل می‌گیرد و پس از اعتبارسنجی همان مسیر `renditions` و وضعیت «نیاز به بازبینی» را ثبت می‌کند.
+
+```sh
+./remote-worker/fetch-assets.sh
+cd remote-worker && go build -o ../dist/cardinal-worker-darwin-arm64 .
+./dist/cardinal-worker-darwin-arm64 -once
+```
+
+فایل خروجی یک فایل مستقل است؛ FFmpeg، FFprobe و فونت Vazirmatn داخل آن تعبیه شده‌اند. توکن را در `~/.cardinal-worker/token` بگذارید یا با `CARDINAL_REMOTE_WORKER_TOKEN` بدهید و آن را در `CARDINAL_REMOTE_WORKER_TOKEN` سرور هم تنظیم کنید. برای استفاده از موتور رسانه‌ای Apple Silicon گزینهٔ `-encoder videotoolbox` و برای هم‌ارزی کامل با سرور حالت پیش‌فرض `libx265` را انتخاب کنید. جزئیات در `remote-worker/README.md` آمده است.
+
 انتشار آزمایشی به‌طور پیش‌فرض از Bot API ابری تلگرام استفاده می‌کند و فقط به توکن ربات نیاز دارد. هر فایل ویدیو باید حداکثر ۵۰ مگابایت باشد؛ برای آزمایش از دو خروجی یک کلیپ مجاز کوتاه استفاده کنید. اگر یکی از کیفیت‌ها بزرگ باشد، پیش از شروع انتشار خطا دریافت می‌کنید.
 
 برای رفتن به حالت محلی، باینری رسمی `telegram-bot-api` را در `PATH` بگذارید یا مسیرش را با `CARDINAL_TELEGRAM_BINARY` مشخص کنید. `TELEGRAM_API_ID` و `TELEGRAM_API_HASH` را تنظیم کنید، `CARDINAL_TELEGRAM_API=http://127.0.0.1:8081` را در محیط هر دو فرایند تنظیم کنید و `cardinal telegram-api` را اجرا کنید. داده‌ها و لاگ به‌طور پیش‌فرض در `var/telegram-api` می‌مانند.

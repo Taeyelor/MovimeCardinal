@@ -54,16 +54,17 @@ def update_progress(settings, episode_id, kind, percent, detail=None):
         pass
 
 
-def claim(connection, lane):
+def claim(connection, lane, kinds=None):
     connection.execute("""
         UPDATE jobs SET status = 'failed', lease_until = NULL,
             last_error = 'Lease expired on final attempt'
         WHERE lane = %s AND status = 'running' AND lease_until <= clock_timestamp()
             AND attempts >= %s
     """, (lane, MAX_ATTEMPTS))
-    row = connection.execute("""
+    kinds_sql, kinds_params = ("", ()) if not kinds else (" AND kind = ANY(%s)", (list(kinds),))
+    row = connection.execute(f"""
         WITH candidate AS (
-            SELECT id FROM jobs WHERE lane = %s AND available_at <= clock_timestamp()
+            SELECT id FROM jobs WHERE lane = %s{kinds_sql} AND available_at <= clock_timestamp()
                 AND (status = 'pending' OR
                     (status = 'running' AND lease_until <= clock_timestamp()))
                 AND attempts < %s
@@ -74,7 +75,7 @@ def claim(connection, lane):
             lease_until = clock_timestamp() + %s * interval '1 second'
         FROM candidate WHERE jobs.id = candidate.id
         RETURNING jobs.id, jobs.kind, jobs.payload, jobs.attempts
-    """, (lane, MAX_ATTEMPTS, LEASE_SECONDS)).fetchone()
+    """, (lane, *kinds_params, MAX_ATTEMPTS, LEASE_SECONDS)).fetchone()
     return Job(*row) if row else None
 
 

@@ -150,6 +150,24 @@ services:
       timeout: 10s
       retries: 3
 
+  worker-api:
+    <<: *app
+    command: [remote-worker, --bind, 0.0.0.0:8090]
+    environment:
+      <<: *db
+      CARDINAL_MEDIA_DIR: /data/media
+      CARDINAL_REMOTE_WORKER_TOKEN: ${CARDINAL_REMOTE_WORKER_TOKEN:?Set a remote worker token}
+      CARDINAL_REMOTE_MAX_UPLOAD_BYTES: ${CARDINAL_REMOTE_MAX_UPLOAD_BYTES:-8589934592}
+    networks: [database, panel]
+    volumes:
+      - ${CARDINAL_DATA_DIR}/media:/data/media
+    stop_grace_period: 30s
+    healthcheck:
+      test: [CMD, python, -c, "from cardinal.remote_worker import check; raise SystemExit(not check('127.0.0.1', 8090))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
   proxy:
     image: nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
     restart: unless-stopped

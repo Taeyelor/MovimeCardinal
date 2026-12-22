@@ -1,6 +1,7 @@
 import argparse
 import json
 import signal
+from os import environ
 from threading import Event
 
 from .settings import Settings
@@ -31,6 +32,9 @@ def main() -> None:
         if command == "bot":
             mode.add_argument("--local-api", action="store_true", help="Run the local Telegram Bot API")
     commands.add_parser("telegram-api", help="Run only the local Telegram Bot API")
+    remote = commands.add_parser("remote-worker", help="Serve render jobs to off-site workers")
+    remote.add_argument("--bind", default="127.0.0.1:8090")
+    remote.add_argument("--check", action="store_true")
     anime = commands.add_parser("add-anime")
     anime.add_argument("title")
     anime.add_argument("synopsis")
@@ -108,6 +112,24 @@ def main() -> None:
         return
 
     check_database(settings)
+    if args.command == "remote-worker":
+        from .remote_worker import RemoteWorkerError, check, run
+
+        host, _, port = args.bind.rpartition(":")
+        if args.check:
+            if not check(host or "127.0.0.1", int(port or 8090)):
+                parser.exit(1, "remote-worker: not ready\n")
+            print("remote-worker: ready")
+            return
+        try:
+            run(settings.database_url, args.bind,
+                environ.get("CARDINAL_REMOTE_WORKER_TOKEN", ""),
+                environ.get("CARDINAL_MEDIA_DIR", "var/media"),
+                int(environ.get("CARDINAL_REMOTE_MAX_UPLOAD_BYTES", str(8 * 1024 ** 3)))
+                )
+        except (RemoteWorkerError, OSError, ValueError) as error:
+            parser.exit(2, f"{error}\n")
+        return
     if args.command == "admin-operator":
         from getpass import getpass
         from .admin import set_operator

@@ -32,6 +32,13 @@ services:
     networks:
       panel:
         aliases: [cardinal-admin]
+  worker-api:
+    extends: {file: compose.production.yaml, service: worker-api}
+    environment:
+      CARDINAL_DATABASE_URL: postgresql://cardinal:${CARDINAL_POSTGRES_PASSWORD:?Set a hex database password}@cardinal-postgres:5432/cardinal
+    networks:
+      panel:
+        aliases: [cardinal-worker-api]
   proxy:
     extends: {file: compose.production.yaml, service: proxy}
     image: cardinal-coolify-proxy:${CARDINAL_PROXY_RELEASE:?Set a proxy release identifier}
