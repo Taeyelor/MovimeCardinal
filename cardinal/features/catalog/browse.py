@@ -1,7 +1,7 @@
-from ...bot_messages import button, send
+from ...bot_messages import button, send, send_photo
 from .availability import active_title_sql
 from .covers import cover_path
-from .entries import CAPTION_LIMIT, catalog_text, get_catalog, text_chunks
+from .entries import CAPTION_LIMIT, MESSAGE_LIMIT, catalog_body, catalog_fit, get_catalog, visible_length
 
 
 PAGE_SIZE = 12
@@ -26,20 +26,18 @@ def catalog(connection, api, user_id, anime_id, after=0):
     if navigation:
         rows.append(navigation)
     note = "\n\nهنوز قسمتی منتشر نشده است." if not episodes and not after else ""
-    text = catalog_text(anime) + note
+    text = catalog_body(anime) + note
     if anime["cover_path"] and not after:
         try:
             path = cover_path(anime["cover_path"])
         except ValueError:
             path = None
         if path:
-            if len(text.encode("utf-16-le")) // 2 <= CAPTION_LIMIT:
-                markup = {"reply_markup": {"inline_keyboard": rows}} if rows else {}
-                return api.upload_photo(path, chat_id=user_id, caption=text, **markup)
+            if visible_length(text) <= CAPTION_LIMIT:
+                return send_photo(api, user_id, path, text, rows, parse_mode="HTML")
             api.upload_photo(path, chat_id=user_id)
-    chunks = list(text_chunks(text))
-    for index, chunk in enumerate(chunks):
-        send(api, user_id, chunk, rows if index == len(chunks) - 1 else None)
+    send(api, user_id, catalog_fit(anime, MESSAGE_LIMIT - visible_length(note)) + note, rows,
+         parse_mode="HTML")
 
 
 def qualities(connection, api, user_id, episode_id):
@@ -60,3 +58,19 @@ def qualities(connection, api, user_id, episode_id):
         [button(f"{height}p", f"get:{episode_id}:{height}") for (height,) in heights],
         [button("فهرست قسمت‌ها", f"list:{anime_id}:0")],
     ])
+
+
+def list_animes(connection, api, user_id):
+    rows = connection.execute(f"""
+        SELECT a.id, coalesce(a.title_fa, a.title_en, a.title_original)
+        FROM animes a
+        WHERE {active_title_sql("a.id")}
+          AND EXISTS (SELECT 1 FROM episodes e
+                      WHERE e.anime_id = a.id AND e.published_at IS NOT NULL)
+        ORDER BY a.id
+        LIMIT 50
+    """).fetchall()
+    if not rows:
+        return send(api, user_id, "هنوز انیمه‌ای برای نمایش نیست.")
+    send(api, user_id, "انیمه‌ای را انتخاب کنید:",
+         [[button(title, f"list:{anime_id}:0")] for anime_id, title in rows])

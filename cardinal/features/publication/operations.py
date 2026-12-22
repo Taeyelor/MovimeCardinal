@@ -7,8 +7,8 @@ from psycopg.types.json import Jsonb
 
 from ...coordination import PUBLICATION_LOCK
 from ..catalog.availability import active_title_sql
-from ..catalog.entries import (CAPTION_LIMIT, MESSAGE_LIMIT, catalog_text, display_title,
-                      get_catalog, require_publication_links, text_chunks)
+from ..catalog.entries import (CAPTION_LIMIT, MESSAGE_LIMIT, channel_post_text, display_title,
+                      get_catalog, require_publication_links)
 from ..catalog.covers import PLACEHOLDER, cover_path
 from ...telegram import Telegram, TelegramRejected, TelegramUncertain
 
@@ -125,13 +125,7 @@ def catalog_post_payload(anime, anime_id, bot_name, channel_name, links, *, phot
     if links and not channel_name:
         raise ValueError("کانال کاتالوگ برای پیوند به پست‌ها باید نام کاربری عمومی داشته باشد.")
     limit = CAPTION_LIMIT if photo else MESSAGE_LIMIT
-    body = catalog_text(anime)
-    size = len(body.encode("utf-16-le")) // 2
-    if size > limit:
-        excerpt = display_title(anime)
-        if anime["synopsis_fa"]:
-            excerpt += "\n\n" + anime["synopsis_fa"]
-        body = next(text_chunks(excerpt, limit - 1)) + "…"
+    body = channel_post_text(anime, limit)
     rows = [[{"text": "مشاهدهٔ جزئیات و قسمت‌ها", "url": f"https://t.me/{bot_name}?start=anime_{anime_id}"}]]
     rows.extend([{"text": label, "url": f"https://t.me/{channel_name}/{message}"}]
                 for label, message in links)
@@ -156,7 +150,7 @@ def refresh_catalog(settings, anime_id, api=None):
         bot_name, channel_name = channel_identity(api, archive, catalog)
         photo = cover_path(anime["cover_path"]) if anime["cover_path"] else PLACEHOLDER if has_photo else None
         body, markup = catalog_post_payload(anime, anime_id, bot_name, channel_name, links, photo=bool(photo))
-        payload = {"chat_id": catalog, "message_id": message_id, "reply_markup": markup}
+        payload = {"chat_id": catalog, "message_id": message_id, "reply_markup": markup, "parse_mode": "HTML"}
         connection.execute("UPDATE telegram_publications SET catalog_keyboard=NULL WHERE publication_key=%s", (key,))
         if photo and not has_photo:
             connection.execute("UPDATE telegram_publications SET has_photo=true WHERE publication_key=%s", (key,))
@@ -228,8 +222,8 @@ def catalog_send(api, catalog, anime, anime_id, bot_name, channel_name, links):
 
     def send():
         if photo:
-            return api.upload_photo(photo, chat_id=catalog, caption=body, reply_markup=markup)
-        return api.call("sendMessage", chat_id=catalog, text=body, reply_markup=markup)
+            return api.upload_photo(photo, chat_id=catalog, caption=body, reply_markup=markup, parse_mode="HTML")
+        return api.call("sendMessage", chat_id=catalog, text=body, reply_markup=markup, parse_mode="HTML")
 
     return send, bool(photo), markup
 

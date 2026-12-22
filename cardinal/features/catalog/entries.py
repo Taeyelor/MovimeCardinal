@@ -1,3 +1,6 @@
+import html
+import re
+
 from psycopg.rows import dict_row
 
 from .availability import active_anime, active_title_sql
@@ -7,6 +10,19 @@ from .metadata import CatalogError, SEASONS, STATUSES
 MAX_LINKS = 20
 CAPTION_LIMIT = 1024
 MESSAGE_LIMIT = 4096
+TAG = re.compile(r"<[^>]+>")
+
+
+def escape_html(text):
+    return html.escape(text, quote=False)
+
+
+def plain_length(text):
+    return len(text.encode("utf-16-le")) // 2
+
+
+def visible_length(text):
+    return plain_length(html.unescape(TAG.sub("", text)))
 
 
 def get_catalog(connection, anime_id):
@@ -21,8 +37,12 @@ def display_title(anime):
     return anime["title_fa"] or anime["title_en"] or anime["title_original"]
 
 
-def catalog_text(anime):
-    labels = (
+HASHTAG_LIMIT = 10
+NON_WORD = re.compile(r"[^\w]+", re.UNICODE)
+
+
+def metadata_pairs(anime):
+    pairs = (
         ("نام فارسی", anime["title_fa"]), ("نام انگلیسی", anime["title_en"]),
         ("نام اصلی", anime["title_original"]),
         ("آغاز انتشار", " ".join(filter(None, (SEASONS.get(anime["release_season"]),
@@ -33,29 +53,91 @@ def catalog_text(anime):
         ("استودیوها", "، ".join(anime["studios"])), ("منبع", anime["source_type"]),
         ("ردهٔ سنی", anime["age_rating"]),
     )
-    return "\n\n".join(filter(None, (
-        display_title(anime), anime["synopsis_fa"],
-        "\n".join(f"{label}: {value}" for label, value in labels if value),
-    )))
+    return [(label, value) for label, value in pairs if value]
 
 
-def text_chunks(text, limit=MESSAGE_LIMIT):
-    remaining = text
-    while remaining:
-        units = 0
-        end = 0
-        for character in remaining:
-            units += 2 if ord(character) > 0xFFFF else 1
-            if units > limit:
-                break
-            end += 1
-        if end < len(remaining):
-            newline = remaining.rfind("\n", 0, end)
-            if newline >= end // 2:
-                end = newline + 1
-        chunk, remaining = remaining[:end].strip(), remaining[end:].lstrip()
-        if chunk:
-            yield chunk
+def metadata_block(pairs):
+    return "\n".join(f"{label}: {escape_html(value)}" for label, value in pairs)
+
+
+def compose_catalog(anime, synopsis, pairs, tags=""):
+    title = f"<b>{escape_html(display_title(anime))}</b>"
+    blocks = [title]
+    if synopsis:
+        blocks.append(f"<blockquote>{escape_html(synopsis)}</blockquote>")
+    meta = metadata_block(pairs)
+    if meta:
+        blocks.append(meta)
+    if tags:
+        blocks.append(tags)
+    return "\n\n".join(blocks)
+
+
+def catalog_body(anime, *, synopsis=None):
+    synopsis = anime["synopsis_fa"] if synopsis is None else synopsis
+    return compose_catalog(anime, synopsis, metadata_pairs(anime))
+
+
+def catalog_fit(anime, limit, *, tags=""):
+    pairs = metadata_pairs(anime)
+    synopsis = anime["synopsis_fa"] or ""
+    text = compose_catalog(anime, synopsis, pairs, tags)
+    if visible_length(text) <= limit:
+        return text
+    base = compose_catalog(anime, "", pairs, tags)
+    if visible_length(base) > limit:
+        meta = list(pairs)
+        while meta and visible_length(compose_catalog(anime, "", meta, tags)) > limit:
+            longest = max(range(len(meta)), key=lambda index: plain_length(meta[index][1]))
+            meta.pop(longest)
+        return compose_catalog(anime, "", meta, tags)
+    budget = limit - visible_length(base) - 2
+    return compose_catalog(anime, truncate_words(synopsis, budget), pairs, tags)
+
+
+def hashtag(value):
+    cleaned = NON_WORD.sub("_", value.strip()).strip("_")
+    return f"#{cleaned}" if cleaned else None
+
+
+def channel_hashtags(anime):
+    tags, seen = [], set()
+    for value in (*anime["genres"], *anime["themes"]):
+        tag = hashtag(value)
+        if tag and tag.casefold() not in seen:
+            seen.add(tag.casefold())
+            tags.append(tag)
+    return tags[:HASHTAG_LIMIT]
+
+
+def clip_units(text, max_units):
+    total, out = 0, []
+    for character in text:
+        units = 2 if ord(character) > 0xFFFF else 1
+        if total + units > max_units:
+            break
+        total += units
+        out.append(character)
+    return "".join(out)
+
+
+def truncate_words(text, budget):
+    if budget <= 0:
+        return ""
+    if plain_length(text) <= budget:
+        return text
+    clipped = clip_units(text, budget - 1)
+    if not clipped:
+        return ""
+    if " " in clipped:
+        boundary = clipped.rsplit(" ", 1)[0].rstrip()
+        if boundary:
+            clipped = boundary
+    return clipped.rstrip() + "…"
+
+
+def channel_post_text(anime, limit):
+    return catalog_fit(anime, limit, tags=" ".join(channel_hashtags(anime)))
 
 
 def save_links(connection, anime_id, targets, labels, removed):
