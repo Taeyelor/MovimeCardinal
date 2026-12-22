@@ -9,6 +9,9 @@ FROM python:3.13-slim-trixie@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a9070
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 COPY deploy/requirements.txt /tmp/requirements.txt
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
 RUN --mount=type=bind,from=wheel,source=/wheels,target=/wheels \
     python -m pip install --no-cache-dir --only-binary=:all: -r /tmp/requirements.txt /wheels/cardinal-*.whl \
     && python -m pip check \
@@ -23,7 +26,7 @@ COPY deploy/nginx.coolify.conf /etc/nginx/conf.d/default.conf
 FROM app AS worker
 USER root
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg fontconfig aria2 \
+    && apt-get install -y --no-install-recommends fontconfig aria2 \
     && rm -rf /var/lib/apt/lists/*
 ADD --checksum=sha256:b69fd4c680b8f3f225feabcc655a2c585d97627b8f5f5c0f9985e894069f3a56 https://raw.githubusercontent.com/rastikerdar/vazirmatn/v33.003/fonts/ttf/Vazirmatn-Regular.ttf /usr/local/share/fonts/Vazirmatn-Regular.ttf
 RUN chmod 644 /usr/local/share/fonts/Vazirmatn-Regular.ttf && fc-cache -f

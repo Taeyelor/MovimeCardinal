@@ -44,7 +44,12 @@ def apply_font(document):
 
 
 def run(args, *, cwd=None, timeout=30):
-    result = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+    try:
+        result = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+    except FileNotFoundError as error:
+        raise RenderError(f"Media tool is unavailable: {args[0]}") from error
+    except subprocess.TimeoutExpired as error:
+        raise RenderError(f"Media command timed out after {timeout} seconds.") from error
     if result.returncode:
         lines = result.stderr.strip().splitlines()
         raise RenderError(lines[-1] if lines else "Media command failed.")
