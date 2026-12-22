@@ -19,4 +19,4 @@ include = ["cardinal", "cardinal.features*"]
 namespaces = false
 
 [tool.setuptools.package-data]
-cardinal = ["migrations/*.sql", "admin_templates/*.html", "admin_static/*.css", "admin_static/*.js"]
+cardinal = ["migrations/*.sql", "admin_templates/*.html", "admin_static/*.css", "admin_static/*.js", "admin_static/*.svg", "admin_static/fonts/*.woff2"]

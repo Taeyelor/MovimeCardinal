@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from 'ui.html' import badge, icon %}
+{% from 'ui.html' import badge, icon, state_label %}
 {% block title %}مدیریت محتوا · Cardinal{% endblock %}
 {% block content %}
 <div class="page-heading"><div><p class="eyebrow">خط تولید</p><h1>مدیریت محتوا</h1><p>وضعیت قسمت‌ها را دنبال کنید یا قسمت تازه‌ای وارد صف کنید.</p></div>
@@ -7,14 +7,14 @@
 <section class="card">
   <div class="panel-heading"><h2>قسمت‌ها</h2><span class="muted">{{ episodes|length }} نتیجه</span></div>
   <nav class="filter" aria-label="وضعیت قسمت">
-  {% for value, label in [(none,'همه'),('pending','در صف تولید'),('review','نیاز به بازبینی'),('ready','تأیید شده'),('rejected','رد شده')] %}
-    <a href="{{ url_for('content.listing', state=value) }}" {% if value == state %}aria-current="true"{% endif %}>{{ label }}</a>
+  {% for value in [none, 'pending', 'review', 'ready', 'rejected'] %}
+    <a href="{{ url_for('content.listing', state=value) }}" {% if value == state %}aria-current="true"{% endif %}>{{ 'همه' if value is none else state_label(value) }}</a>
   {% endfor %}
   </nav>
   {% if episodes %}
   <div class="table-wrap"><table><thead><tr><th scope="col">انیمه</th><th scope="col">قسمت</th><th scope="col">وضعیت</th><th scope="col">اقدام</th></tr></thead>
   <tbody>{% for episode in episodes %}
-    <tr><th scope="row">{{ episode.title_en }}</th><td>{{ episode.episode_num }}</td><td data-live-block="episode-{{ episode.id }}">
+    <tr><th scope="row">{{ episode.title_en }}</th><td>{{ episode.episode_num }}</td><td data-live-block="episode-{{ episode.id }}" aria-live="polite"{% if episode.job_status in ('pending','running') %} data-live-active{% endif %}>
       {% set labels = {'download':'دانلود', 'intake':'ورود فایل', 'translate':'ترجمه', 'proofread':'ویرایش فارسی', 'render':'رندر'} %}
       {% if episode.published_at or episode.render_status in ('review','ready','rejected') %}
         {{ badge('published' if episode.published_at else episode.render_status) }}

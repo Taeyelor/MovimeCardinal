@@ -5,24 +5,34 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}پنل مدیریت Cardinal{% endblock %}</title>
+  <meta name="theme-color" content="#111f36">
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='admin.css') }}">
 </head>
 <body class="{{ 'authenticated' if g.operator_id else 'guest' }}">
   <a class="skip-link" href="#main">رفتن به محتوا</a>
   {% if g.operator_id %}
   {% set active = request.endpoint %}
+  {% set nav_items = [
+    ('home','میز کار','home',none,'home'),
+    ('content.listing','محتوا','content','content','content.'),
+    ('publications.listing','انتشار','publish','publish','publications.'),
+    ('subscriptions.lookup','کاربران','users','subscriptions','subscriptions.'),
+    ('subscriptions.sales','پلن‌ها و فروش','sales','subscriptions','subscriptions.sales'),
+    ('subscriptions.payments','بررسی پرداخت','payments','subscriptions','subscriptions.payments')] %}
+  {% set current = namespace(section='', length=-1) %}
+  {% for endpoint, label, symbol, permission, section in nav_items %}
+    {% if active and active.startswith(section) and section|length > current.length %}
+      {% set current.section = section %}
+      {% set current.length = section|length %}
+    {% endif %}
+  {% endfor %}
   <aside class="sidebar">
     <a class="brand" href="{{ url_for('home') }}"><span class="brand-mark" aria-hidden="true">C</span><span><strong lang="en">Cardinal</strong><small>پنل مدیریت</small></span></a>
     <nav aria-label="منوی پنل">
-      {% for endpoint, label, symbol, permission, section in [
-        ('home','میز کار','home',none,'home'),
-        ('content.listing','محتوا','content','content','content.'),
-        ('publications.listing','انتشار','publish','publish','publications.'),
-        ('subscriptions.lookup','کاربران','users','subscriptions','subscriptions.lookup'),
-        ('subscriptions.sales','پلن‌ها و فروش','sales','subscriptions','subscriptions.sales'),
-        ('subscriptions.payments','بررسی پرداخت','payments','subscriptions','subscriptions.payments')] %}
+      {% for endpoint, label, symbol, permission, section in nav_items %}
         {% if not permission or permission in g.permissions %}
-        <a href="{{ url_for(endpoint) }}" {% if active and active.startswith(section) %}aria-current="page"{% endif %}>{{ icon(symbol) }}<span>{{ label }}</span></a>
+        <a href="{{ url_for(endpoint) }}" {% if section == current.section %}aria-current="page"{% endif %}>{{ icon(symbol) }}<span>{{ label }}</span></a>
         {% endif %}
       {% endfor %}
     </nav>
@@ -42,5 +52,6 @@
     {% endfor %}
     {% block content %}{% endblock %}
   </main>
+  <script src="{{ url_for('static', filename='forms.js') }}" defer></script>
 </body>
 </html>

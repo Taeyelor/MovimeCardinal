@@ -13,20 +13,32 @@
 {% endif %}
 </svg>
 {% endmacro %}
-{% macro badge(value) %}
-{% set states = {
-  'pending': ('در انتظار', 'neutral'), 'running': ('در حال پردازش', 'info'),
-  'done': ('انجام شد', 'good'), 'failed': ('ناموفق', 'bad'),
-  'review': ('نیاز به بازبینی', 'warn'), 'rejected': ('رد شده', 'bad'),
-  'ready': ('آمادهٔ انتشار', 'good'), 'published': ('منتشر شده', 'good'),
-  'sent': ('ارسال شد', 'good'), 'sending': ('در حال ارسال', 'info'),
-  'unknown': ('نیاز به بررسی', 'warn'), 'not_sent': ('ارسال نشده', 'neutral'),
-  'preparing': ('در حال آماده‌سازی', 'info'), 'open': ('منتظر پرداخت', 'info'),
-  'expired': ('منقضی', 'neutral'), 'paid': ('پرداخت شد', 'good'),
-  'active': ('فعال', 'good'), 'inactive': ('غیرفعال', 'neutral')
+{% set state_labels = {
+  'pending': 'در انتظار', 'running': 'در حال پردازش',
+  'done': 'انجام شد', 'failed': 'ناموفق',
+  'review': 'نیاز به بازبینی', 'rejected': 'رد شده',
+  'ready': 'آمادهٔ انتشار', 'published': 'منتشر شده',
+  'sent': 'ارسال شد', 'sending': 'در حال ارسال',
+  'unknown': 'نیاز به بررسی', 'not_sent': 'ارسال نشده',
+  'preparing': 'در حال آماده‌سازی', 'open': 'منتظر پرداخت',
+  'expired': 'منقضی', 'paid': 'پرداخت شد',
+  'active': 'فعال', 'inactive': 'غیرفعال'
 } %}
-{% set label, tone = states.get(value, (value, 'neutral')) %}
-<span class="badge {{ tone }}">{{ label }}</span>
+{% set state_tones = {
+  'pending': 'neutral', 'running': 'info',
+  'done': 'good', 'failed': 'bad',
+  'review': 'warn', 'rejected': 'bad',
+  'ready': 'good', 'published': 'good',
+  'sent': 'good', 'sending': 'info',
+  'unknown': 'warn', 'not_sent': 'neutral',
+  'preparing': 'info', 'open': 'info',
+  'expired': 'neutral', 'paid': 'good',
+  'active': 'good', 'inactive': 'neutral'
+} %}
+{% macro state_label(value) %}{{ state_labels.get(value, 'وضعیت نامشخص') }}{% endmacro %}
+{% macro badge(value) %}
+{% set label = state_labels.get(value) %}
+{% if label %}<span class="badge {{ state_tones.get(value, 'neutral') }}">{{ label }}</span>{% else %}<span class="badge neutral" title="{{ value }}">وضعیت نامشخص</span>{% endif %}
 {% endmacro %}
 {% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
 {% macro back(url, label) %}<a class="back" href="{{ url }}">‹ {{ label }}</a>{% endmacro %}

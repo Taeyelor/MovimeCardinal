@@ -2,14 +2,18 @@
 {% from 'ui.html' import csrf, badge, back with context %}
 {% block title %}جزئیات قسمت · Cardinal{% endblock %}
 {% block content %}
+{% set live = namespace(active=false) %}
+{% for kind, state in states.items() %}
+  {% if state[0] in ('pending','running') %}{% set live.active = true %}{% endif %}
+{% endfor %}
 {{ back(url_for('content.listing'), 'مدیریت محتوا') }}
 <div class="page-heading"><div><p class="eyebrow">قسمت {{ info[1] }}</p><h1>{{ info[0] }}</h1></div>
-  {{ badge('published' if info[7] else 'failed' if (info[6] or info[9]) else info[2]) }}</div>
+  <span data-live-block="episode-badge" aria-live="polite"{% if live.active %} data-live-active{% endif %}>{{ badge('published' if info[7] else 'failed' if (info[6] or info[9]) else info[2]) }}</span></div>
 {% if info[6] %}<p class="notice notice-error" role="alert"><strong>ورود قسمت ناموفق بود.</strong> {{ info[6] }}</p>{% endif %}
 {% if info[9] %}<p class="notice notice-error" role="alert"><strong>دانلود ناموفق بود.</strong> {{ info[9] }}</p>{% endif %}
 <section class="card">
   <div class="panel-heading"><h2>وضعیت تولید</h2>{% if not info[7] %}<a href="{{ url_for('content.episode', episode_id=episode_id) }}">تازه‌سازی وضعیت</a>{% endif %}</div>
-  <ol class="steps" data-live-block="episode-steps">
+  <ol class="steps" data-live-block="episode-steps" aria-live="polite"{% if live.active %} data-live-active{% endif %}>
   {% set step_items = ([('download','دانلود', info[8] == 'ready')] if info[10] == 'torrent' else []) + [('intake','ورود فایل',info[3]),('translate','ترجمه',info[4]),('proofread','ویرایش فارسی',info[5]),('render','رندر',info[2] != 'pending'),('publish','انتشار',info[7])] %}
   {% for kind, label, done in step_items %}
     {% set job_status, error, percent, detail = states.get(kind, ('pending', none, none, none)) %}
@@ -34,10 +38,11 @@
     <div class="video-panel"><h3><bdi>{{ height }}p</bdi></h3>
     {% if height in available %}
       <video controls preload="metadata" aria-label="پیش‌نمایش {{ height }}p" src="{{ url_for('content.video', episode_id=episode_id, height=height) }}"></video>
-      <a href="{{ url_for('content.video', episode_id=episode_id, height=height) }}">باز کردن فایل {{ height }}p</a>
+      <a href="{{ url_for('content.video', episode_id=episode_id, height=height) }}" target="_blank" rel="noopener">باز کردن فایل {{ height }}p</a>
     {% else %}<p class="muted">{{ 'نسخهٔ محلی پس از انتشار در دسترس نیست.' if info[7] else 'خروجی محلی در دسترس نیست.' }}</p>{% endif %}</div>
   {% endfor %}
   </div>
+  <div data-live-block="episode-review" aria-live="polite"{% if live.active %} data-live-active{% endif %}>
   {% if info[2] in ('review','rejected') %}
   <form class="review-actions" method="post" action="{{ url_for('content.review_episode', episode_id=episode_id) }}">
     {{ csrf() }}
@@ -48,6 +53,7 @@
     {% else %}<button name="action" value="redo">درخواست رندر دوباره</button>{% endif %}
   </form>
   {% endif %}
+  </div>
 </section>
 <script src="{{ url_for('static', filename='progress.js') }}" defer></script>
 {% endblock %}

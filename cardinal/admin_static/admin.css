@@ -1,3 +1,4 @@
+@font-face { font-family: "Vazirmatn"; src: url("fonts/Vazirmatn-Regular.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
 :root {
   color-scheme: light;
   --ink: #16243a; --muted: #526278; --border: #dce4ef; --canvas: #f3f6fb;
@@ -5,7 +6,7 @@
   --radius: .9rem; --shadow: 0 8px 28px #1c36500a;
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--canvas); color: var(--ink); font: 1rem/1.75 Tahoma, system-ui, sans-serif; }
+body { margin: 0; background: var(--canvas); color: var(--ink); font: 1rem/1.75 Vazirmatn, Tahoma, system-ui, sans-serif; }
 progress { display: block; width: 100%; max-width: 16rem; height: .6rem; margin-block: .35rem; accent-color: var(--blue); }
 h1,h2,h3,p { margin: 0; }
 h1 { font-size: clamp(1.75rem, 3.5vw, 2.7rem); line-height: 1.25; }
@@ -32,6 +33,18 @@ main { width: min(100%, 75rem); padding: clamp(1rem, 3vw, 2.75rem); margin-inlin
 .icon-button { padding: .5rem; background: transparent; color: inherit; min-width: 2.5rem; }
 .icon-button:hover { background: #294779; }
 .card { background: var(--paper); border: 1px solid var(--border); border-radius: var(--radius); padding: clamp(1rem, 2.3vw, 1.5rem); margin-block-end: 1rem; box-shadow: var(--shadow); min-width: 0; }
+.card :where(p, ul, ol, dl, details, form) { margin-block: 0 .65rem; }
+.card :where(h2) { margin-block: 0 .6rem; }
+.card :where(h3) { margin-block: 1rem .5rem; }
+.card :where(p, h3):first-child { margin-block-start: 0; }
+.card :where(ul, ol) { padding-inline-start: 1.2rem; }
+.panel-heading h2 { margin: 0; }
+.video-panel h3 { margin: 0; }
+dl { margin-block: 0 .9rem; }
+dt { font-weight: 700; }
+dd { margin: 0; }
+dt + dd { margin-block-start: .25rem; }
+dd + dt { margin-block-start: .8rem; }
 .welcome { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.3rem; padding: clamp(1.2rem, 4vw, 2.7rem); border-radius: 1.15rem; background: radial-gradient(ellipse at 0 0,#3159a2 0%,transparent 58%), #182d53; color: #fff; }
 .welcome h1 { margin: .3rem 0 .65rem; }
 .welcome p { color: #dce8ff; }
@@ -79,6 +92,7 @@ details[open] summary { margin-block-end:.7rem; }
 .notice-good { border-color:#2e8165; background:#e9f9f1; color:#205f4b; }
 .badge { display:inline-flex; align-items:center; gap:.35rem; width:fit-content; padding:.15rem .6rem; border-radius:100vw; font-size:.82rem; font-weight:700; white-space:nowrap; background:#edf0f5; color:#425673; }
 .badge::before { content:""; width:.4rem; height:.4rem; background:currentColor; border-radius:50%; }
+.badge.count::before { content:none; }
 .badge.info { background:#eaf1ff; color:#224b91; }
 .badge.good { background:#e1f6ee; color:#13604c; }
 .badge.warn { background:#fff0d8; color:#804b12; }

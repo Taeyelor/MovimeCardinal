@@ -7,51 +7,65 @@
 <section class="card form-panel">
   <form method="post" enctype="multipart/form-data" class="fields">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label>نام فارسی <input name="title_fa" value="{{ values.title_fa or '' }}"></label>
-    <label>نام اصلی <input name="title_original" dir="auto" value="{{ values.title_original or '' }}"></label>
-    <label>نام انگلیسی <input name="title" dir="ltr" value="{{ values.title_en or '' }}" required></label>
-    <label>توضیحات انگلیسی مدل <textarea name="synopsis" dir="ltr" rows="4" required>{{ values.model_synopsis or '' }}</textarea></label>
-    <label>توضیحات فارسی کاتالوگ <textarea name="synopsis_fa" rows="4">{{ values.synopsis_fa or '' }}</textarea></label>
-    {% if values.cover_path %}
-      <img src="{{ url_for('content.anime_cover', anime_id=anime_id) }}" width="160" alt="کاور فعلی">
-      <label><input type="checkbox" name="remove_cover" value="yes"> حذف کاور فعلی</label>
-    {% endif %}
-    <label>کاور (JPEG یا PNG، تا ۸ مگابایت) <input name="cover" type="file" accept="image/jpeg,image/png"></label>
-    <label>سال شروع انتشار <input name="release_year" type="number" min="1800" max="9999" value="{{ values.release_year or '' }}"></label>
-    {% for field, label, items in [('release_season', 'فصل شروع انتشار', seasons), ('status', 'وضعیت اثر', statuses)] %}
-      <label>{{ label }} <select name="{{ field }}">
-        <option value="">نامشخص</option>
-        {% for key, caption in items.items() %}<option value="{{ key }}" {% if values[field] == key %}selected{% endif %}>{{ caption }}</option>{% endfor %}
-      </select></label>
-    {% endfor %}
-    {% for field, label in [('genres', 'ژانرها'), ('themes', 'تم‌ها'), ('studios', 'استودیوها')] %}
-      <label>{{ label }} (هر مورد در یک خط) <textarea name="{{ field }}" rows="3">{{ (values[field] or [])|join('\n') }}</textarea></label>
-    {% endfor %}
-    <label>سازندگان (هر خط: نام | نقش) <textarea name="creators" rows="3">{% for item in values.creators or [] %}{{ item.name }} | {{ item.role }}{{ '\n' if not loop.last }}{% endfor %}</textarea></label>
-    <label>نوع منبع <input name="source_type" dir="auto" value="{{ values.source_type or '' }}" placeholder="مثلاً لایت‌ناول"></label>
-    <label>ردهٔ سنی <input name="age_rating" dir="auto" value="{{ values.age_rating or '' }}"></label>
-    <label>نشانی فید RSS <input name="rss_url" dir="ltr" value="{{ values.rss_url or '' }}" placeholder="https://..."></label>
-    <label>روز انتشار <select name="release_day">
-      <option value="">نامشخص</option>
-      {% for key, caption in weekdays.items() %}<option value="{{ key }}" {% if values.release_day == key %}selected{% endif %}>{{ caption }}</option>{% endfor %}
-    </select></label>
-    <label>واژه‌نامه (JSON) <textarea name="glossary" dir="ltr" rows="5">{{ values.glossary|tojson(indent=2) }}</textarea></label>
-    {% if targets %}
     <fieldset class="fields">
-      <legend>پیوند به پست انیمه‌های مرتبط</legend>
-      <p>مقصد را از فهرست انتخاب کنید. عنوانی که وارد می‌کنید روی دکمهٔ پست کانال نمایش داده می‌شود.</p>
-      {% for target, caption in links %}
-        <div class="fields">
-          <label>انیمهٔ مقصد <select name="link_target">
-            <option value="">انتخاب انیمه</option>
-            {% for id, name in targets %}<option value="{{ id }}" {% if target == id %}selected{% endif %}>{{ name }} (#{{ id }})</option>{% endfor %}
-          </select></label>
-          <label>عنوان پیوند <input name="link_label" maxlength="64" value="{{ caption }}" placeholder="مثلاً مشاهدهٔ فصل اول"></label>
-          {% if target %}<label><input type="checkbox" name="remove_link" value="{{ loop.index0 }}"> حذف این پیوند</label>{% endif %}
-        </div>
+      <legend>مشخصات پایه</legend>
+      <label>نام فارسی <input name="title_fa" value="{{ values.title_fa or '' }}"></label>
+      <label>نام اصلی <input name="title_original" dir="auto" value="{{ values.title_original or '' }}"></label>
+      <label>نام انگلیسی <input name="title" dir="ltr" value="{{ values.title_en or '' }}" required></label>
+      <label>توضیحات انگلیسی مدل <textarea name="synopsis" dir="ltr" rows="4" required>{{ values.model_synopsis or '' }}</textarea></label>
+      <label>سال شروع انتشار <input name="release_year" type="number" min="1800" max="9999" value="{{ values.release_year or '' }}"></label>
+      {% for field, label, items in [('release_season', 'فصل شروع انتشار', seasons), ('status', 'وضعیت اثر', statuses)] %}
+        <label>{{ label }} <select name="{{ field }}">
+          <option value="">نامشخص</option>
+          {% for key, caption in items.items() %}<option value="{{ key }}" {% if values[field] == key %}selected{% endif %}>{{ caption }}</option>{% endfor %}
+        </select></label>
       {% endfor %}
+      <label>نوع منبع <input name="source_type" dir="auto" value="{{ values.source_type or '' }}" placeholder="مثلاً لایت‌ناول"></label>
+      <label>ردهٔ سنی <input name="age_rating" dir="auto" value="{{ values.age_rating or '' }}"></label>
     </fieldset>
-    {% endif %}
+    <fieldset class="fields">
+      <legend>کاتالوگ فارسی</legend>
+      <label>توضیحات فارسی کاتالوگ <textarea name="synopsis_fa" rows="4">{{ values.synopsis_fa or '' }}</textarea></label>
+      {% if values.cover_path %}
+        <img src="{{ url_for('content.anime_cover', anime_id=anime_id) }}" width="160" alt="کاور فعلی">
+        <label><input type="checkbox" name="remove_cover" value="yes"> حذف کاور فعلی</label>
+      {% endif %}
+      <label>کاور (JPEG یا PNG، تا ۸ مگابایت) <input name="cover" type="file" accept="image/jpeg,image/png"></label>
+    </fieldset>
+    <fieldset class="fields">
+      <legend>دسته‌بندی و عوامل</legend>
+      {% for field, label in [('genres', 'ژانرها'), ('themes', 'تم‌ها'), ('studios', 'استودیوها')] %}
+        <label>{{ label }} (هر مورد در یک خط) <textarea name="{{ field }}" rows="3">{{ (values[field] or [])|join('\n') }}</textarea></label>
+      {% endfor %}
+      <label>سازندگان (هر خط: نام | نقش) <textarea name="creators" rows="3">{% for item in values.creators or [] %}{{ item.name }} | {{ item.role }}{{ '\n' if not loop.last }}{% endfor %}</textarea></label>
+    </fieldset>
+    <fieldset class="fields">
+      <legend>منبع و انتشار</legend>
+      <label>نشانی فید RSS <input name="rss_url" dir="ltr" value="{{ values.rss_url or '' }}" placeholder="https://..."></label>
+      <label>روز انتشار <select name="release_day">
+        <option value="">نامشخص</option>
+        {% for key, caption in weekdays.items() %}<option value="{{ key }}" {% if values.release_day == key %}selected{% endif %}>{{ caption }}</option>{% endfor %}
+      </select></label>
+    </fieldset>
+    <fieldset class="fields">
+      <legend>واژه‌نامه و پیوندها</legend>
+      <label>واژه‌نامه (JSON) <textarea name="glossary" dir="ltr" rows="5">{{ values.glossary|tojson(indent=2) }}</textarea></label>
+      {% if targets %}
+      <div class="fields">
+        <p>مقصد را از فهرست انتخاب کنید. عنوانی که وارد می‌کنید روی دکمهٔ پست کانال نمایش داده می‌شود.</p>
+        {% for target, caption in links %}
+          <div class="fields">
+            <label>انیمهٔ مقصد <select name="link_target">
+              <option value="">انتخاب انیمه</option>
+              {% for id, name in targets %}<option value="{{ id }}" {% if target == id %}selected{% endif %}>{{ name }} (#{{ id }})</option>{% endfor %}
+            </select></label>
+            <label>عنوان پیوند <input name="link_label" maxlength="64" value="{{ caption }}" placeholder="مثلاً مشاهدهٔ فصل اول"></label>
+            {% if target %}<label><input type="checkbox" name="remove_link" value="{{ loop.index0 }}"> حذف این پیوند</label>{% endif %}
+          </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </fieldset>
     <div class="actions"><button>ذخیرهٔ انیمه</button><a class="button secondary" href="{{ url_for('content.listing') }}">انصراف</a></div>
   </form>
 </section>
