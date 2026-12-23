@@ -70,20 +70,15 @@ proxy should receive a public route. Coolify's shared network is a trusted host
 boundary; do not connect untrusted containers to it. Verify the generated routes
 and certificate, login, CSRF protection and rejection of unauthenticated access.
 The Coolify configuration uses dedicated internal DNS aliases to avoid clashes
-with other services on the shared network.
-When resolving `compose.coolify.yaml` from Git, Compose also requires
-`CARDINAL_PRIVATE_BIND_IP=127.0.0.1` and `CARDINAL_TLS_DIR=/etc/cardinal/tls`
-because it first interpolates the inherited private service. Those values are
-placeholders: the Coolify proxy has no host port or TLS directory mount.
+with other services on the shared network. It is self-contained so Coolify can
+parse it without custom Compose YAML tags; the proxy has no host port or TLS
+directory mount.
 
-The Coolify application is linked to the `main` branch and uses
+The Coolify application is linked to the `deploy` branch and uses
 `compose.coolify.yaml`. GitHub Actions builds and publishes the four amd64
-images to GHCR on every push to `main`, then calls Coolify's deploy webhook
-after all image builds succeed. Set these repository secrets before enabling
-the workflow:
-
-- `COOLIFY_DEPLOY_URL`: `https://helium.cloudtouch.ir/api/v1/deploy?uuid=<application-uuid>&force=false`
-- `COOLIFY_API_TOKEN`: a Coolify API token limited to the deploy ability
+images to GHCR on every push to `main`, then fast-forwards the `deploy` branch
+to the tested commit after all image builds succeed. Coolify's GitHub App
+webhook auto-deploys that branch, so the workflow needs no Coolify token.
 
 The Coolify application must have `CARDINAL_RELEASE=latest` and
 `CARDINAL_PROXY_RELEASE=latest`, and the GHCR packages must be publicly
