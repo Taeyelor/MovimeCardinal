@@ -92,6 +92,7 @@ def listing():
         """).fetchall()
     return render_template("content.html", animes=animes, query=query, status=status,
                            pagination=pagination, deletions=deletions, statuses=STATUSES,
+                           seasons=SEASONS,
                            page_url=page_url("content.listing", q=query, status=status))
 
 
