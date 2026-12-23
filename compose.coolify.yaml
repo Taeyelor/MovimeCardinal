@@ -6,27 +6,38 @@ services:
         aliases: [cardinal-postgres]
   migrate:
     extends: {file: compose.production.yaml, service: migrate}
+    image: ghcr.io/taeyelor/movimecardinal-app:${CARDINAL_RELEASE:?Set a release identifier}
+    build: !reset null
     environment:
       CARDINAL_DATABASE_URL: postgresql://cardinal:${CARDINAL_POSTGRES_PASSWORD:?Set a hex database password}@cardinal-postgres:5432/cardinal
   telegram-api:
     extends: {file: compose.production.yaml, service: telegram-api}
+    image: ghcr.io/taeyelor/movimecardinal-telegram-api:${CARDINAL_RELEASE:?Set a release identifier}
+    build: !reset null
     networks:
       telegram:
         aliases: [cardinal-telegram-api]
   bot:
     extends: {file: compose.production.yaml, service: bot}
+    image: ghcr.io/taeyelor/movimecardinal-app:${CARDINAL_RELEASE:?Set a release identifier}
+    build: !reset null
     environment:
       CARDINAL_DATABASE_URL: postgresql://cardinal:${CARDINAL_POSTGRES_PASSWORD:?Set a hex database password}@cardinal-postgres:5432/cardinal
       CARDINAL_TELEGRAM_API: http://cardinal-telegram-api:8081
       CARDINAL_TELEGRAM_PRIVATE_HTTP: http://cardinal-telegram-api:8081
   worker:
     extends: {file: compose.production.yaml, service: worker}
+    image: ghcr.io/taeyelor/movimecardinal-worker:${CARDINAL_RELEASE:?Set a release identifier}
+    build: !reset null
     environment:
       CARDINAL_DATABASE_URL: postgresql://cardinal:${CARDINAL_POSTGRES_PASSWORD:?Set a hex database password}@cardinal-postgres:5432/cardinal
       CARDINAL_TELEGRAM_API: http://cardinal-telegram-api:8081
       CARDINAL_TELEGRAM_PRIVATE_HTTP: http://cardinal-telegram-api:8081
+      CARDINAL_WORKER_EXCLUDE_KINDS: render
   admin:
     extends: {file: compose.production.yaml, service: admin}
+    image: ghcr.io/taeyelor/movimecardinal-app:${CARDINAL_RELEASE:?Set a release identifier}
+    build: !reset null
     environment:
       CARDINAL_DATABASE_URL: postgresql://cardinal:${CARDINAL_POSTGRES_PASSWORD:?Set a hex database password}@cardinal-postgres:5432/cardinal
     networks:
@@ -34,6 +45,8 @@ services:
         aliases: [cardinal-admin]
   worker-api:
     extends: {file: compose.production.yaml, service: worker-api}
+    image: ghcr.io/taeyelor/movimecardinal-app:${CARDINAL_RELEASE:?Set a release identifier}
+    build: !reset null
     environment:
       CARDINAL_DATABASE_URL: postgresql://cardinal:${CARDINAL_POSTGRES_PASSWORD:?Set a hex database password}@cardinal-postgres:5432/cardinal
     networks:
@@ -41,8 +54,8 @@ services:
         aliases: [cardinal-worker-api]
   proxy:
     extends: {file: compose.production.yaml, service: proxy}
-    image: cardinal-coolify-proxy:${CARDINAL_PROXY_RELEASE:?Set a proxy release identifier}
-    build: {context: ., target: coolify-proxy}
+    image: ghcr.io/taeyelor/movimecardinal-coolify-proxy:${CARDINAL_PROXY_RELEASE:?Set a proxy release identifier}
+    build: !reset null
     ports: !reset []
     volumes: !reset []
     expose: ["8080"]
@@ -56,6 +69,20 @@ services:
         ipv4_address: ${CARDINAL_PROXY_IP:-172.30.88.10}
       ingress: {}
       coolify: {}
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: coolify
+      traefik.http.routers.cardinal-web.rule: "Host(`vdd.helium.cloudtouch.ir`)"
+      traefik.http.routers.cardinal-web.entrypoints: https
+      traefik.http.routers.cardinal-web.tls: "true"
+      traefik.http.routers.cardinal-web.tls.certresolver: letsencrypt
+      traefik.http.routers.cardinal-web.service: cardinal-web
+      traefik.http.services.cardinal-web.loadbalancer.server.port: "8080"
+      traefik.http.routers.cardinal-http.rule: "Host(`vdd.helium.cloudtouch.ir`)"
+      traefik.http.routers.cardinal-http.entrypoints: http
+      traefik.http.routers.cardinal-http.middlewares: cardinal-https-redirect
+      traefik.http.middlewares.cardinal-https-redirect.redirectscheme.scheme: https
+      traefik.http.middlewares.cardinal-https-redirect.redirectscheme.permanent: "true"
 
 networks:
   database: {internal: true}

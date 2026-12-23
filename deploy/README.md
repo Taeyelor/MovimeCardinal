@@ -76,11 +76,26 @@ When resolving `compose.coolify.yaml` from Git, Compose also requires
 because it first interpolates the inherited private service. Those values are
 placeholders: the Coolify proxy has no host port or TLS directory mount.
 
-The service created for the initial deployment uses a flattened Compose
-snapshot and preloaded images; it is not linked to Git for automatic updates.
-Update the service configuration and provide the corresponding images for each
-release. A Git-based installation must include both Compose files and the
-Dockerfile build context.
+The Coolify application is linked to the `main` branch and uses
+`compose.coolify.yaml`. GitHub Actions builds and publishes the four amd64
+images to GHCR on every push to `main`, then calls Coolify's deploy webhook
+after all image builds succeed. Set these repository secrets before enabling
+the workflow:
+
+- `COOLIFY_DEPLOY_URL`: `https://helium.cloudtouch.ir/api/v1/deploy?uuid=<application-uuid>&force=false`
+- `COOLIFY_API_TOKEN`: a Coolify API token limited to the deploy ability
+
+The Coolify application must have `CARDINAL_RELEASE=latest` and
+`CARDINAL_PROXY_RELEASE=latest`, and the GHCR packages must be publicly
+pullable by the server. The workflow also publishes immutable `:<commit-sha>`
+tags for rollback; change the two release variables to a previous commit tag
+and redeploy to roll back without rebuilding.
+
+`compose.coolify.yaml` sets `CARDINAL_WORKER_EXCLUDE_KINDS=render` on the
+in-cluster worker. The server therefore handles intake, translation,
+proofreading and publication, while rendering is claimed only by the external
+Go worker through `/worker-api/`. Do not remove that setting unless the server
+is intentionally expected to encode media.
 
 `compose.production.yaml` remains available for private access using an SSH
 tunnel or VPN, with the certificate provisioned on the host.

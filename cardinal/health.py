@@ -56,14 +56,23 @@ def check(component):
     ]
     if unhealthy:
         print("Stalled worker lanes:", ", ".join(unhealthy), file=sys.stderr)
+    excluded = tuple(
+        kind.strip()
+        for kind in os.environ.get("CARDINAL_WORKER_EXCLUDE_KINDS", "").split(",")
+        if kind.strip()
+    )
+    excluded_sql = " AND NOT (kind = ANY(%s))" if excluded else ""
+    queue_params = [int(os.environ.get("CARDINAL_QUEUE_MAX_AGE", "3600"))]
+    if excluded:
+        queue_params.append(list(excluded))
     with psycopg.connect(settings.database_url, connect_timeout=5, options="-c statement_timeout=5000") as db:
-        for lane, failed, overdue in db.execute("""
+        for lane, failed, overdue in db.execute(f"""
             SELECT lane, count(*) FILTER (WHERE status = 'failed'),
                 count(*) FILTER (WHERE (
                     (status = 'pending' AND available_at < clock_timestamp() - %s * interval '1 second')
                     OR (status = 'running' AND lease_until < clock_timestamp() - interval '75 seconds')))
-            FROM jobs WHERE status IN ('failed', 'pending', 'running') GROUP BY lane
-        """, (int(os.environ.get("CARDINAL_QUEUE_MAX_AGE", "3600")),)):
+            FROM jobs WHERE status IN ('failed', 'pending', 'running'){excluded_sql} GROUP BY lane
+        """, queue_params):
             if failed or overdue:
                 print(f"{lane}: {failed} failed, {overdue} overdue", file=sys.stderr)
             if overdue:
