@@ -49,8 +49,8 @@ services:
       telegram:
         aliases: [cardinal-telegram-api]
     volumes:
-      - ${CARDINAL_DATA_DIR:?Set an absolute data directory}/telegram-api:/data/telegram-api
-      - ${CARDINAL_DATA_DIR}/media:/data/media:ro
+      - /srv/cardinal/telegram-api:/data/telegram-api
+      - /srv/cardinal/media:/data/media:ro
     healthcheck:
       test: [CMD, python, -c, "from cardinal.local_bot_api import listening; raise SystemExit(not listening('127.0.0.1', 8081))"]
       interval: 5s
@@ -80,7 +80,7 @@ services:
       CARDINAL_BOT_MAX_POLL_AGE: ${CARDINAL_BOT_MAX_POLL_AGE:-90}
     networks: [database, telegram]
     volumes:
-      - ${CARDINAL_DATA_DIR}/covers:/data/covers:ro
+      - /srv/cardinal/covers:/data/covers:ro
     tmpfs: ["/run/cardinal:mode=0700,uid=10001,gid=10001"]
     stop_grace_period: 3m30s
     healthcheck:
@@ -127,9 +127,9 @@ services:
       CARDINAL_WORKER_EXCLUDE_KINDS: render
     networks: [database, telegram]
     volumes:
-      - ${CARDINAL_DATA_DIR}/inbox:/data/inbox:ro
-      - ${CARDINAL_DATA_DIR}/media:/data/media
-      - ${CARDINAL_DATA_DIR}/covers:/data/covers
+      - /srv/cardinal/inbox:/data/inbox:ro
+      - /srv/cardinal/media:/data/media
+      - /srv/cardinal/covers:/data/covers
     tmpfs: ["/run/cardinal:mode=0700,uid=10001,gid=10001"]
     stop_grace_period: 5m
     healthcheck:
@@ -164,9 +164,9 @@ services:
       panel:
         aliases: [cardinal-admin]
     volumes:
-      - ${CARDINAL_DATA_DIR}/inbox:/data/inbox:ro
-      - ${CARDINAL_DATA_DIR}/media:/data/media:ro
-      - ${CARDINAL_DATA_DIR}/covers:/data/covers
+      - /srv/cardinal/inbox:/data/inbox:ro
+      - /srv/cardinal/media:/data/media:ro
+      - /srv/cardinal/covers:/data/covers
     healthcheck:
       test: [CMD, python, -m, cardinal.health, panel]
       interval: 30s
@@ -193,7 +193,7 @@ services:
       panel:
         aliases: [cardinal-worker-api]
     volumes:
-      - ${CARDINAL_DATA_DIR}/media:/data/media
+      - /srv/cardinal/media:/data/media
     stop_grace_period: 30s
     healthcheck:
       test: [CMD, python, -c, "from cardinal.remote_worker import check; raise SystemExit(not check('127.0.0.1', 8090))"]
