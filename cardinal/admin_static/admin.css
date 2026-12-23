@@ -178,3 +178,15 @@ video { display:block; width:100%; aspect-ratio:16/9; background:#111f36; border
   .guest main { align-items:start; }
   .login-layout { min-height:0; margin-block:1rem; }
 }
+.field-row { display:flex; flex-wrap:wrap; align-items:end; gap:.5rem; }
+.field-row > label { flex:1 1 14rem; }
+.translate-status { flex-basis:100%; font-size:.85rem; color:var(--muted); }
+.chip-field { display:grid; gap:.4rem; }
+.chips { display:flex; flex-wrap:wrap; gap:.4rem; }
+.chip { display:inline-flex; align-items:center; gap:.35rem; padding:.2rem .55rem; border-radius:100vw; background:#edf3ff; color:#234674; font-size:.9rem; }
+.chip button.chip-remove { min-height:0; padding:0 .2rem; border:0; background:none; color:#234674; font-weight:700; }
+.chip button.chip-remove:hover { background:none; }
+.chip-input-row { display:flex; align-items:end; gap:.5rem; }
+.chip-input-row input { flex:1; }
+.inline-form { display:flex; flex-wrap:wrap; align-items:end; gap:.4rem; }
+.inline-form input:not([type=hidden]) { width:auto; flex:1 1 8rem; }

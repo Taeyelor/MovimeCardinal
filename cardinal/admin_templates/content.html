@@ -4,7 +4,7 @@
 {% block title %}مدیریت محتوا · Cardinal{% endblock %}
 {% block content %}
 <div class="page-heading"><div><p class="eyebrow">خط تولید</p><h1>مدیریت محتوا</h1><p>انیمه‌ها را ببینید؛ برای دیدن قسمت‌ها روی هر عنوان بزنید.</p></div>
-  <div class="actions"><a class="button secondary" href="{{ url_for('content.rendering_settings') }}">تنظیمات رندر</a><a class="button secondary" href="{{ url_for('content.episodes') }}">همهٔ قسمت‌ها</a><a class="button secondary" href="{{ url_for('content.anime') }}">انیمهٔ جدید</a><a class="button" href="{{ url_for('content.intake') }}">{{ icon('plus', 18) }} ثبت قسمت</a></div></div>
+  <div class="actions"><a class="button secondary" href="{{ url_for('content.codes') }}">کدینگ‌ها</a><a class="button secondary" href="{{ url_for('content.rendering_settings') }}">تنظیمات رندر</a><a class="button secondary" href="{{ url_for('content.episodes') }}">همهٔ قسمت‌ها</a><a class="button secondary" href="{{ url_for('content.anime') }}">انیمهٔ جدید</a><a class="button" href="{{ url_for('content.intake') }}">{{ icon('plus', 18) }} ثبت قسمت</a></div></div>
 <section class="card">
   <div class="panel-heading"><h2>انیمه‌ها</h2><span class="muted">{{ pagination.total }} عنوان</span></div>
   <form method="get" class="search-form">
@@ -12,8 +12,8 @@
     <label>وضعیت
       <select name="status">
         <option value="">همه</option>
-        {% for value, label in statuses.items() %}
-        <option value="{{ value }}" {% if value == status %}selected{% endif %}>{{ label }}</option>
+        {% for code_id, kind, value, position in status_codes %}
+        <option value="{{ code_id }}" {% if code_id == status %}selected{% endif %}>{{ value }}</option>
         {% endfor %}
       </select>
     </label>
@@ -31,11 +31,11 @@
         <strong class="anime-title">{{ anime.title_fa or anime.title_en or anime.title_original }}</strong>
         {% if anime.title_fa and anime.title_en %}<small class="muted" dir="ltr">{{ anime.title_en }}</small>{% endif %}
         <div class="anime-tags">
-          {% if anime.status %}<span class="badge neutral">{{ statuses.get(anime.status, anime.status) }}</span>{% endif %}
+          {% if anime.status %}<span class="badge neutral">{{ anime.status }}</span>{% endif %}
           <span class="badge count">{{ anime.published_count }} / {{ anime.episode_count }} قسمت</span>
         </div>
         <small class="muted">
-          {% if anime.release_year %}{{ anime.release_year }}{% if anime.release_season %} · {{ seasons.get(anime.release_season, anime.release_season) }}{% endif %}{% endif %}
+          {% if anime.release_year %}{{ anime.release_year }}{% if anime.release_season %} · {{ anime.release_season }}{% endif %}{% endif %}
           {% if anime.last_episode_at %} · آخرین قسمت: {{ anime.last_episode_at.strftime('%Y-%m-%d') }}{% endif %}
         </small>
       </div>

@@ -2,14 +2,16 @@
 {% from 'ui.html' import badge, icon, back %}
 {% block title %}{{ anime.title_fa or anime.title_en }} · Cardinal{% endblock %}
 {% block content %}
+{% set status = codes['status'][0].value if codes['status'] else none %}
+{% set season = codes['season'][0].value if codes['season'] else none %}
 {{ back(url_for('content.listing'), 'فهرست انیمه‌ها') }}
 <div class="page-heading">
   <div>
     <p class="eyebrow">جزئیات انیمه</p>
     <h1>{{ anime.title_fa or anime.title_en or anime.title_original }}</h1>
     <p>
-      {% if anime.status %}<span class="badge neutral">{{ statuses.get(anime.status, anime.status) }}</span>{% endif %}
-      {% if anime.release_year %}<span class="muted">{{ anime.release_year }}{% if anime.release_season %} · {{ seasons.get(anime.release_season, anime.release_season) }}{% endif %}</span>{% endif %}
+      {% if status %}<span class="badge neutral">{{ status }}</span>{% endif %}
+      {% if anime.release_year %}<span class="muted">{{ anime.release_year }}{% if season %} · {{ season }}{% endif %}</span>{% endif %}
     </p>
   </div>
   <div class="actions">
@@ -23,10 +25,12 @@
     {% if anime.title_en %}<dt>نام انگلیسی</dt><dd dir="ltr">{{ anime.title_en }}</dd>{% endif %}
     {% if anime.title_original %}<dt>نام اصلی</dt><dd dir="ltr">{{ anime.title_original }}</dd>{% endif %}
     {% if anime.synopsis_fa %}<dt>توضیح فارسی</dt><dd>{{ anime.synopsis_fa }}</dd>{% endif %}
-    {% if anime.genres %}<dt>ژانرها</dt><dd>{{ anime.genres|join('، ') }}</dd>{% endif %}
-    {% if anime.studios %}<dt>استودیوها</dt><dd>{{ anime.studios|join('، ') }}</dd>{% endif %}
-    {% if anime.source_type %}<dt>نوع منبع</dt><dd>{{ anime.source_type }}</dd>{% endif %}
-    {% if anime.age_rating %}<dt>ردهٔ سنی</dt><dd>{{ anime.age_rating }}</dd>{% endif %}
+    {% if codes['genre'] %}<dt>ژانرها</dt><dd>{{ codes['genre']|map(attribute='value')|join('، ') }}</dd>{% endif %}
+    {% if codes['theme'] %}<dt>تم‌ها</dt><dd>{{ codes['theme']|map(attribute='value')|join('، ') }}</dd>{% endif %}
+    {% if codes['creator'] %}<dt>سازندگان</dt><dd>{{ codes['creator']|map(attribute='value')|join('، ') }}</dd>{% endif %}
+    {% if codes['studio'] %}<dt>استودیوها</dt><dd>{{ codes['studio']|map(attribute='value')|join('، ') }}</dd>{% endif %}
+    {% if codes['source_type'] %}<dt>نوع منبع</dt><dd>{{ codes['source_type']|map(attribute='value')|join('، ') }}</dd>{% endif %}
+    {% if codes['age_rating'] %}<dt>ردهٔ سنی</dt><dd>{{ codes['age_rating'][0].value }}</dd>{% endif %}
   </dl>
 </section>
 <section class="card">

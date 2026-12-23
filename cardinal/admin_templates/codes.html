@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from 'ui.html' import back %}
+{% block title %}کدینگ‌ها · Cardinal{% endblock %}
+{% block content %}
+{{ back(url_for('content.listing'), 'مدیریت محتوا') }}
+<div class="page-heading"><div><p class="eyebrow">کاتالوگ</p><h1>کدینگ‌ها</h1><p>فهرست‌های مرجع متادیتای انیمه را مدیریت کنید.</p></div></div>
+{% for kind in kinds %}
+<section class="card">
+  <div class="panel-heading"><h2>{{ labels[kind] }}</h2><span class="muted">{{ codes[kind]|length }} مورد</span></div>
+  {% if codes[kind] %}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">مقدار</th><th scope="col">ترتیب</th><th scope="col">حذف</th></tr></thead>
+    <tbody>
+    {% for code_id, kind_name, value, position in codes[kind] %}
+      <tr>
+        <td>
+          <form method="post" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="rename">
+            <input type="hidden" name="code_id" value="{{ code_id }}">
+            <input name="value" value="{{ value }}" aria-label="نام {{ labels[kind] }}">
+            <button class="button secondary">تغییر نام</button>
+          </form>
+        </td>
+        <td>
+          <form method="post" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="move">
+            <input type="hidden" name="code_id" value="{{ code_id }}">
+            <button class="button secondary" name="direction" value="up" aria-label="بالا">▲</button>
+            <button class="button secondary" name="direction" value="down" aria-label="پایین">▼</button>
+          </form>
+        </td>
+        <td>
+          <form method="post" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="delete">
+            <input type="hidden" name="code_id" value="{{ code_id }}">
+            <button class="button danger">حذف</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="muted">هنوز موردی ثبت نشده است.</p>{% endif %}
+  <form method="post" class="search-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="add">
+    <input type="hidden" name="kind" value="{{ kind }}">
+    <label>افزودن {{ labels[kind] }} <input name="value" placeholder="مقدار جدید"></label>
+    <button>افزودن</button>
+  </form>
+</section>
+{% endfor %}
+{% endblock %}

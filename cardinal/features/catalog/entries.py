@@ -4,7 +4,8 @@ import re
 from psycopg.rows import dict_row
 
 from .availability import active_anime, active_title_sql
-from .metadata import CatalogError, SEASONS, STATUSES
+from .metadata import CatalogError
+from .taxonomy import anime_code_values
 
 
 MAX_LINKS = 20
@@ -26,11 +27,13 @@ def visible_length(text):
 
 
 def get_catalog(connection, anime_id):
-    return connection.cursor(row_factory=dict_row).execute(f"""
-        SELECT title_fa,title_en,title_original,synopsis_fa,cover_path,release_year,
-               release_season,status,genres,themes,creators,studios,source_type,age_rating
+    anime = connection.cursor(row_factory=dict_row).execute(f"""
+        SELECT title_fa,title_en,title_original,synopsis_fa,cover_path,release_year
         FROM animes WHERE id=%s AND {active_title_sql("animes.id")}
     """, (anime_id,)).fetchone()
+    if anime is not None:
+        anime["codes"] = anime_code_values(connection, anime_id)
+    return anime
 
 
 def display_title(anime):
@@ -42,16 +45,22 @@ NON_WORD = re.compile(r"[^\w]+", re.UNICODE)
 
 
 def metadata_pairs(anime):
+    codes = anime.get("codes") or {}
+    season = (codes.get("season") or [None])[0]
+    status = (codes.get("status") or [None])[0]
+    age_rating = (codes.get("age_rating") or [None])[0]
     pairs = (
         ("نام فارسی", anime["title_fa"]), ("نام انگلیسی", anime["title_en"]),
         ("نام اصلی", anime["title_original"]),
-        ("آغاز انتشار", " ".join(filter(None, (SEASONS.get(anime["release_season"]),
+        ("آغاز انتشار", " ".join(filter(None, (season,
                                              str(anime["release_year"] or ""))))),
-        ("وضعیت", STATUSES.get(anime["status"])),
-        ("ژانرها", "، ".join(anime["genres"])), ("تم‌ها", "، ".join(anime["themes"])),
-        ("سازندگان", "، ".join(f'{item["name"]} ({item["role"]})' for item in anime["creators"])),
-        ("استودیوها", "، ".join(anime["studios"])), ("منبع", anime["source_type"]),
-        ("ردهٔ سنی", anime["age_rating"]),
+        ("وضعیت", status),
+        ("ژانرها", "، ".join(codes.get("genre", []))),
+        ("تم‌ها", "، ".join(codes.get("theme", []))),
+        ("سازندگان", "، ".join(codes.get("creator", []))),
+        ("استودیوها", "، ".join(codes.get("studio", []))),
+        ("منبع", "، ".join(codes.get("source_type", []))),
+        ("ردهٔ سنی", age_rating),
     )
     return [(label, value) for label, value in pairs if value]
 
@@ -101,8 +110,9 @@ def hashtag(value):
 
 
 def channel_hashtags(anime):
+    codes = anime.get("codes") or {}
     tags, seen = [], set()
-    for value in (*anime["genres"], *anime["themes"]):
+    for value in (*codes.get("genre", []), *codes.get("theme", [])):
         tag = hashtag(value)
         if tag and tag.casefold() not in seen:
             seen.add(tag.casefold())

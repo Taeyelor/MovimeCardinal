@@ -2,6 +2,27 @@
 {% from 'ui.html' import back %}
 {% block title %}اطلاعات انیمه · Cardinal{% endblock %}
 {% block content %}
+{% macro single_field(kind, label) %}
+<label>{{ label }}
+  <input name="{{ kind }}" list="{{ kind }}-codes" dir="auto" value="{{ taxonomy[kind][0] if taxonomy[kind] else '' }}">
+</label>
+<datalist id="{{ kind }}-codes">{% for value in options[kind] %}<option value="{{ value }}">{% endfor %}</datalist>
+{% endmacro %}
+{% macro chip_field(kind, label) %}
+<div class="chip-field" data-chip-field="{{ kind }}">
+  <label>{{ label }}</label>
+  <div class="chips" data-chips>
+    {% for value in taxonomy[kind] %}
+    <span class="chip"><span>{{ value }}</span><input type="hidden" name="{{ kind }}" value="{{ value }}"><button type="button" class="chip-remove" data-chip-remove aria-label="حذف {{ value }}">×</button></span>
+    {% endfor %}
+  </div>
+  <div class="chip-input-row">
+    <input type="text" list="{{ kind }}-codes" data-chip-input placeholder="افزودن {{ label }}…">
+    <button type="button" class="button secondary" data-chip-add>افزودن</button>
+  </div>
+  <datalist id="{{ kind }}-codes">{% for value in options[kind] %}<option value="{{ value }}">{% endfor %}</datalist>
+</div>
+{% endmacro %}
 {{ back(url_for('content.listing'), 'مدیریت محتوا') }}
 <div class="page-heading"><div><h1>{{ 'ویرایش انیمه' if anime_id else 'ثبت انیمه' }}</h1><p>مشخصات کاتالوگ و متن مدل ترجمه را تنظیم کنید.</p></div></div>
 <section class="card form-panel">
@@ -9,23 +30,31 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <fieldset class="fields">
       <legend>مشخصات پایه</legend>
-      <label>نام فارسی <input name="title_fa" value="{{ values.title_fa or '' }}"></label>
+      <div class="field-row">
+        <label>نام فارسی <input name="title_fa" value="{{ values.title_fa or '' }}"></label>
+        <button type="button" class="button secondary" data-translate data-translate-source="title_original" data-translate-fallback="title" data-translate-target="title_fa" data-translate-lang="fa">ترجمه به فارسی</button>
+        <span class="translate-status" data-translate-status role="status" aria-live="polite"></span>
+      </div>
       <label>نام اصلی <input name="title_original" dir="auto" value="{{ values.title_original or '' }}"></label>
-      <label>نام انگلیسی <input name="title" dir="ltr" value="{{ values.title_en or '' }}" required></label>
+      <div class="field-row">
+        <label>نام انگلیسی <input name="title" dir="ltr" value="{{ values.title_en or '' }}" required></label>
+        <button type="button" class="button secondary" data-translate data-translate-source="title_original" data-translate-fallback="title" data-translate-target="title" data-translate-lang="en">ترجمه به انگلیسی</button>
+        <span class="translate-status" data-translate-status role="status" aria-live="polite"></span>
+      </div>
       <label>توضیحات انگلیسی مدل <textarea name="synopsis" dir="ltr" rows="4" required>{{ values.model_synopsis or '' }}</textarea></label>
       <label>سال شروع انتشار <input name="release_year" type="number" min="1800" max="9999" value="{{ values.release_year or '' }}"></label>
-      {% for field, label, items in [('release_season', 'فصل شروع انتشار', seasons), ('status', 'وضعیت اثر', statuses)] %}
-        <label>{{ label }} <select name="{{ field }}">
-          <option value="">نامشخص</option>
-          {% for key, caption in items.items() %}<option value="{{ key }}" {% if values[field] == key %}selected{% endif %}>{{ caption }}</option>{% endfor %}
-        </select></label>
-      {% endfor %}
-      <label>نوع منبع <input name="source_type" dir="auto" value="{{ values.source_type or '' }}" placeholder="مثلاً لایت‌ناول"></label>
-      <label>ردهٔ سنی <input name="age_rating" dir="auto" value="{{ values.age_rating or '' }}"></label>
+      {{ single_field('season', 'فصل شروع انتشار') }}
+      {{ single_field('status', 'وضعیت اثر') }}
+      {{ single_field('age_rating', 'ردهٔ سنی') }}
+      {{ chip_field('source_type', 'نوع منبع') }}
     </fieldset>
     <fieldset class="fields">
       <legend>کاتالوگ فارسی</legend>
-      <label>توضیحات فارسی کاتالوگ <textarea name="synopsis_fa" rows="4">{{ values.synopsis_fa or '' }}</textarea></label>
+      <div class="field-row">
+        <label>توضیحات فارسی کاتالوگ <textarea name="synopsis_fa" rows="4">{{ values.synopsis_fa or '' }}</textarea></label>
+        <button type="button" class="button secondary" data-translate data-translate-source="synopsis" data-translate-target="synopsis_fa" data-translate-lang="fa">ترجمه به فارسی</button>
+        <span class="translate-status" data-translate-status role="status" aria-live="polite"></span>
+      </div>
       {% if values.cover_path %}
         <img src="{{ url_for('content.anime_cover', anime_id=anime_id) }}" width="160" alt="کاور فعلی">
         <label><input type="checkbox" name="remove_cover" value="yes"> حذف کاور فعلی</label>
@@ -34,10 +63,10 @@
     </fieldset>
     <fieldset class="fields">
       <legend>دسته‌بندی و عوامل</legend>
-      {% for field, label in [('genres', 'ژانرها'), ('themes', 'تم‌ها'), ('studios', 'استودیوها')] %}
-        <label>{{ label }} (هر مورد در یک خط) <textarea name="{{ field }}" rows="3">{{ (values[field] or [])|join('\n') }}</textarea></label>
-      {% endfor %}
-      <label>سازندگان (هر خط: نام | نقش) <textarea name="creators" rows="3">{% for item in values.creators or [] %}{{ item.name }} | {{ item.role }}{{ '\n' if not loop.last }}{% endfor %}</textarea></label>
+      {{ chip_field('genre', 'ژانرها') }}
+      {{ chip_field('theme', 'تم‌ها') }}
+      {{ chip_field('studio', 'استودیوها') }}
+      {{ chip_field('creator', 'سازندگان') }}
     </fieldset>
     <fieldset class="fields">
       <legend>منبع و انتشار</legend>
@@ -75,4 +104,5 @@
   <a class="button secondary danger" href="{{ url_for('content.delete_anime', anime_id=anime_id) }}">حذف انیمه</a>
 </section>
 {% endif %}
+<script src="{{ url_for('static', filename='anime-form.js') }}" defer></script>
 {% endblock %}

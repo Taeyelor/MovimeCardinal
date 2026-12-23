@@ -10,7 +10,12 @@ from .admin import change, connect, permitted
 from .features.catalog.deletion import deletion_preview, request_deletion, retry_deletion
 from .features.catalog.entries import MAX_LINKS, save_links
 from .features.catalog.covers import cover_path, store_cover
-from .features.catalog.metadata import CATALOG_FIELDS, SEASONS, STATUSES, WEEKDAYS, save_anime
+from .features.catalog.metadata import ANIME_FIELDS, WEEKDAYS, save_anime
+from .features.catalog.taxonomy import (
+    KIND_LABELS, KINDS, add_code, code_options, delete_code, list_codes, load_anime_codes,
+    move_code, rename_code,
+)
+from .features.catalog.translation import translate_text
 from .features.localization.intake import register
 from .features.localization.render import review
 from .features.localization import render_settings
@@ -61,20 +66,24 @@ def selected_file(name, suffixes):
 def listing():
     page = parse_page(request.args.get("page"))
     query = request.args.get("q", "").strip()
-    status = request.args.get("status", "").strip() or None
-    if status not in STATUSES:
-        status = None
+    status_raw = request.args.get("status", "").strip()
+    status = int(status_raw) if status_raw.isdigit() else None
     with connect() as db:
         total = db.execute(f"""
-            SELECT count(*) FROM animes
-            WHERE {active_title_sql("animes.id")}
-              AND (%s='' OR title_fa ILIKE %s OR title_en ILIKE %s OR title_original ILIKE %s)
-              AND (%s::text IS NULL OR status=%s)
+            SELECT count(*) FROM animes a
+            WHERE {active_title_sql("a.id")}
+              AND (%s='' OR a.title_fa ILIKE %s OR a.title_en ILIKE %s OR a.title_original ILIKE %s)
+              AND (%s::bigint IS NULL OR EXISTS (
+                    SELECT 1 FROM anime_codes ac
+                    WHERE ac.anime_id=a.id AND ac.kind='status' AND ac.code_id=%s))
         """, (query, f"%{query}%", f"%{query}%", f"%{query}%", status, status)).fetchone()[0]
         pagination = paginate(total, page)
         animes = db.cursor(row_factory=dict_row).execute(f"""
-            SELECT a.id, a.title_en, a.title_fa, a.title_original, a.status, a.cover_path,
-                   a.release_year, a.release_season,
+            SELECT a.id, a.title_en, a.title_fa, a.title_original, a.cover_path, a.release_year,
+                   (SELECT c.value FROM anime_codes ac JOIN catalog_codes c ON c.id=ac.code_id
+                    WHERE ac.anime_id=a.id AND ac.kind='status' ORDER BY ac.position LIMIT 1) AS status,
+                   (SELECT c.value FROM anime_codes ac JOIN catalog_codes c ON c.id=ac.code_id
+                    WHERE ac.anime_id=a.id AND ac.kind='season' ORDER BY ac.position LIMIT 1) AS release_season,
                    (SELECT count(*) FROM episodes e WHERE e.anime_id=a.id) AS episode_count,
                    (SELECT count(*) FROM episodes e WHERE e.anime_id=a.id
                     AND e.published_at IS NOT NULL) AS published_count,
@@ -82,7 +91,9 @@ def listing():
             FROM animes a
             WHERE {active_title_sql("a.id")}
               AND (%s='' OR a.title_fa ILIKE %s OR a.title_en ILIKE %s OR a.title_original ILIKE %s)
-              AND (%s::text IS NULL OR a.status=%s)
+              AND (%s::bigint IS NULL OR EXISTS (
+                    SELECT 1 FROM anime_codes ac
+                    WHERE ac.anime_id=a.id AND ac.kind='status' AND ac.code_id=%s))
             ORDER BY a.id DESC
             LIMIT %s OFFSET %s
         """, (query, f"%{query}%", f"%{query}%", f"%{query}%", status, status,
@@ -90,10 +101,10 @@ def listing():
         deletions = db.execute("""
             SELECT anime_id,title FROM anime_deletions WHERE completed_at IS NULL ORDER BY requested_at DESC
         """).fetchall()
+        status_codes = list_codes(db, "status")
     return render_template("content.html", animes=animes, query=query, status=status,
-                           pagination=pagination, deletions=deletions, statuses=STATUSES,
-                           seasons=SEASONS,
-                           page_url=page_url("content.listing", q=query, status=status))
+                           pagination=pagination, deletions=deletions, status_codes=status_codes,
+                           page_url=page_url("content.listing", q=query, status=status_raw or None))
 
 
 @content.get("/episodes")
@@ -138,6 +149,7 @@ def anime_detail(anime_id):
         """, (anime_id,)).fetchone()
         if anime is None:
             abort(404)
+        codes = load_anime_codes(db, anime_id)
         rows = db.cursor(row_factory=dict_row).execute("""
             SELECT e.id, e.episode_num, e.render_status, e.published_at, e.created_at,
                    e.intake_error IS NOT NULL AS intake_failed,
@@ -151,8 +163,7 @@ def anime_detail(anime_id):
             ) job ON true
             WHERE e.anime_id=%s ORDER BY e.episode_num DESC
         """, (anime_id,)).fetchall()
-    return render_template("anime_detail.html", anime=anime, episodes=rows,
-                           statuses=STATUSES, seasons=SEASONS)
+    return render_template("anime_detail.html", anime=anime, episodes=rows, codes=codes)
 
 
 @content.route("/anime/<int:anime_id>/delete", methods=("GET", "POST"))
@@ -204,14 +215,9 @@ def anime(anime_id):
 
         def save(db):
             nonlocal uploaded
-            metadata = {field: request.form.get(field, "") for field in CATALOG_FIELDS
+            metadata = {field: request.form.get(field, "") for field in ANIME_FIELDS
                         if field != "cover_path"}
-            for field in ("genres", "themes", "studios"):
-                metadata[field] = metadata[field].splitlines()
-            metadata["creators"] = [
-                dict(zip(("name", "role"), (line.split("|", 1) + [""])[:2]))
-                for line in metadata["creators"].splitlines() if line.strip()
-            ]
+            taxonomy = {kind: request.form.getlist(kind) for kind in KINDS}
             image = request.files.get("cover")
             if image and image.filename:
                 uploaded = store_cover(image.stream)
@@ -223,7 +229,7 @@ def anime(anime_id):
             except ValueError:
                 raise ValueError("واژه‌نامه باید JSON معتبر باشد.") from None
             saved_id = save_anime(db, request.form.get("title", ""), request.form.get("synopsis", ""),
-                                  glossary, anime_id, metadata=metadata)
+                                  glossary, anime_id, metadata=metadata, taxonomy=taxonomy)
             save_links(db, saved_id, request.form.getlist("link_target"),
                        request.form.getlist("link_label"), set(request.form.getlist("remove_link")))
             return saved_id
@@ -237,6 +243,7 @@ def anime(anime_id):
         return redirect(url_for("content.anime", anime_id=anime_id) if result is None else
                         url_for("content.anime", anime_id=result), code=303)
     values = {"glossary": {}}
+    taxonomy = {kind: [] for kind in KINDS}
     with connect() as db:
         if anime_id is not None:
             if deletion_requested(db, anime_id):
@@ -246,6 +253,10 @@ def anime(anime_id):
             """, (anime_id,)).fetchone()
             if values is None:
                 abort(404)
+            loaded = load_anime_codes(db, anime_id)
+            taxonomy = {kind: [item["value"] for item in items]
+                        for kind, items in loaded.items()}
+        options = code_options(db)
         links = db.execute(f"""
             SELECT target_anime_id,label FROM anime_links l WHERE anime_id=%s
             AND {active_title_sql("l.target_anime_id")} ORDER BY position
@@ -255,8 +266,8 @@ def anime(anime_id):
             AND {active_title_sql("animes.id")} ORDER BY id DESC
         """, (anime_id,)).fetchall()
     links += [(None, "")] * min(2, MAX_LINKS - len(links))
-    return render_template("anime.html", values=values, anime_id=anime_id,
-                           seasons=SEASONS, statuses=STATUSES, weekdays=WEEKDAYS,
+    return render_template("anime.html", values=values, anime_id=anime_id, taxonomy=taxonomy,
+                           options=options, kinds=KINDS, labels=KIND_LABELS, weekdays=WEEKDAYS,
                            links=links, targets=targets)
 
 
@@ -468,3 +479,63 @@ def video(episode_id, height):
                          download_name=f"{height}.mp4")
     except FileNotFoundError:
         abort(404)
+
+
+@content.route("/codes", methods=("GET", "POST"))
+@permitted("content")
+def codes():
+    if request.method == "POST":
+        action = request.form.get("action")
+        if action == "add":
+            kind = request.form.get("kind", "")
+            value = request.form.get("value", "")
+            result = change("code_add", kind, lambda db: add_code(db, kind, value),
+                            lambda error: str(error) if isinstance(error, ValueError)
+                            else "کدینگ اضافه نشد.")
+            if result is not None:
+                flash("کدینگ اضافه شد.", "success")
+        elif action == "rename":
+            code_id = int(request.form.get("code_id", "0") or 0)
+            value = request.form.get("value", "")
+            result = change("code_rename", code_id, lambda db: rename_code(db, code_id, value),
+                            lambda error: str(error) if isinstance(error, ValueError)
+                            else "تغییر نام انجام نشد.")
+            if result is not None:
+                flash("نام کدینگ تغییر کرد.", "success")
+        elif action == "move":
+            code_id = int(request.form.get("code_id", "0") or 0)
+            direction = request.form.get("direction", "")
+            if direction not in {"up", "down"}:
+                abort(400)
+            change("code_move", code_id, lambda db: move_code(db, code_id, direction),
+                   "جابه‌جایی کدینگ انجام نشد.")
+        elif action == "delete":
+            code_id = int(request.form.get("code_id", "0") or 0)
+            result = change("code_delete", code_id, lambda db: delete_code(db, code_id),
+                            lambda error: str(error) if isinstance(error, ValueError)
+                            else "حذف کدینگ انجام نشد.")
+            if result is not None:
+                flash("کدینگ حذف شد.", "success")
+        else:
+            abort(400)
+        return redirect(url_for("content.codes"), code=303)
+    with connect() as db:
+        groups = {kind: list_codes(db, kind) for kind in KINDS}
+    return render_template("codes.html", codes=groups, kinds=KINDS, labels=KIND_LABELS)
+
+
+@content.post("/translate")
+@permitted("content")
+def translate():
+    payload = request.get_json(silent=True) or {}
+    source = (payload.get("text") or "").strip()
+    target = payload.get("target")
+    if not source:
+        return {"error": "متنی برای ترجمه وارد کنید."}, 400
+    if target not in {"fa", "en"}:
+        return {"error": "زبان مقصد معتبر نیست."}, 400
+    try:
+        text = translate_text(source, target)
+    except Exception:
+        return {"error": "ترجمه انجام نشد. پیکربندی مدل را بررسی کنید."}, 502
+    return {"text": text}
