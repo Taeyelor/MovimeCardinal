@@ -9,7 +9,9 @@ services:
       POSTGRES_USER: cardinal
       POSTGRES_PASSWORD: ${CARDINAL_POSTGRES_PASSWORD:?Set a hex database password}
     volumes: [postgres_data:/var/lib/postgresql/data]
-    networks: [database]
+    networks:
+      database:
+        aliases: [cardinal-postgres]
     healthcheck:
       test: [CMD, pg_isready, -U, cardinal, -d, cardinal, -h, 127.0.0.1]
       interval: 3s
