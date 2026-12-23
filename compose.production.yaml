@@ -111,6 +111,10 @@ services:
       CARDINAL_MODEL_BASE_URL: ${CARDINAL_MODEL_BASE_URL:?Set the translation provider URL}
       CARDINAL_MODEL_ID: ${CARDINAL_MODEL_ID:?Set the model ID}
       CARDINAL_MODEL_API_KEY: ${CARDINAL_MODEL_API_KEY:?Set the model API key}
+      CARDINAL_WALLET_SECRET: ${CARDINAL_WALLET_SECRET:?Set the wallet encryption secret}
+      CARDINAL_DOWNLOAD_UPLOAD_LIMIT: ${CARDINAL_DOWNLOAD_UPLOAD_LIMIT:-1K}
+      CARDINAL_DOWNLOAD_STALL_SECONDS: ${CARDINAL_DOWNLOAD_STALL_SECONDS:-120}
+      CARDINAL_DOWNLOAD_TIMEOUT_SECONDS: ${CARDINAL_DOWNLOAD_TIMEOUT_SECONDS:-3600}
     networks: [database, telegram]
     volumes:
       - ${CARDINAL_DATA_DIR}/inbox:/data/inbox:ro
@@ -136,6 +140,7 @@ services:
       CARDINAL_ADMIN_TRUSTED_PROXY: ${CARDINAL_PROXY_IP:-172.30.88.10}
       CARDINAL_ADMIN_HOSTS: ${CARDINAL_ADMIN_HOST:?Set the private panel hostname}
       CARDINAL_ADMIN_SECRET: ${CARDINAL_ADMIN_SECRET:?Set the admin session secret}
+      CARDINAL_WALLET_SECRET: ${CARDINAL_WALLET_SECRET:?Set the wallet encryption secret}
       CARDINAL_ADMIN_INBOX: /data/inbox
       CARDINAL_MEDIA_DIR: /data/media
       CARDINAL_COVER_ROOT: /data/covers
