@@ -1,63 +1,213 @@
 services:
   postgres:
-    extends: {file: compose.production.yaml, service: postgres}
-    networks:
-      database:
-        aliases: [cardinal-postgres]
+    image: postgres:17@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a
+    platform: linux/amd64
+    restart: unless-stopped
+    logging: {driver: local}
+    environment:
+      POSTGRES_DB: cardinal
+      POSTGRES_USER: cardinal
+      POSTGRES_PASSWORD: ${CARDINAL_POSTGRES_PASSWORD:?Set a hex database password}
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    networks: [database]
+    healthcheck:
+      test: [CMD, pg_isready, -U, cardinal, -d, cardinal, -h, 127.0.0.1]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
   migrate:
-    extends: {file: compose.production.yaml, service: migrate}
     image: ghcr.io/taeyelor/movimecardinal-app:${CARDINAL_RELEASE:?Set a release identifier}
-    build: !reset null
+    platform: linux/amd64
+    init: true
+    restart: "no"
+    security_opt: [no-new-privileges:true]
+    logging: {driver: local}
+    command: [migrate]
     environment:
       CARDINAL_DATABASE_URL: postgresql://cardinal:${CARDINAL_POSTGRES_PASSWORD:?Set a hex database password}@cardinal-postgres:5432/cardinal
+    networks: [database]
+    depends_on:
+      postgres: {condition: service_healthy}
+
   telegram-api:
-    extends: {file: compose.production.yaml, service: telegram-api}
     image: ghcr.io/taeyelor/movimecardinal-telegram-api:${CARDINAL_RELEASE:?Set a release identifier}
-    build: !reset null
+    platform: linux/amd64
+    init: true
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    logging: {driver: local}
+    command: [telegram-api]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    environment:
+      CARDINAL_TELEGRAM_BIND: 0.0.0.0
+      CARDINAL_TELEGRAM_DATA_DIR: /data/telegram-api
+      TELEGRAM_API_ID: ${TELEGRAM_API_ID:?Set the Telegram API ID}
+      TELEGRAM_API_HASH: ${TELEGRAM_API_HASH:?Set the Telegram API hash}
     networks:
       telegram:
         aliases: [cardinal-telegram-api]
+    volumes:
+      - ${CARDINAL_DATA_DIR:?Set an absolute data directory}/telegram-api:/data/telegram-api
+      - ${CARDINAL_DATA_DIR}/media:/data/media:ro
+    healthcheck:
+      test: [CMD, python, -c, "from cardinal.local_bot_api import listening; raise SystemExit(not listening('127.0.0.1', 8081))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   bot:
-    extends: {file: compose.production.yaml, service: bot}
     image: ghcr.io/taeyelor/movimecardinal-app:${CARDINAL_RELEASE:?Set a release identifier}
-    build: !reset null
+    platform: linux/amd64
+    init: true
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    logging: {driver: local}
+    command: [bot]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      telegram-api: {condition: service_healthy}
     environment:
       CARDINAL_DATABASE_URL: postgresql://cardinal:${CARDINAL_POSTGRES_PASSWORD:?Set a hex database password}@cardinal-postgres:5432/cardinal
       CARDINAL_TELEGRAM_API: http://cardinal-telegram-api:8081
       CARDINAL_TELEGRAM_PRIVATE_HTTP: http://cardinal-telegram-api:8081
+      CARDINAL_TELEGRAM_TOKEN: ${CARDINAL_TELEGRAM_TOKEN:?Set the bot token}
+      CARDINAL_ARCHIVE_CHAT_ID: ${CARDINAL_ARCHIVE_CHAT_ID:?Set the archive channel}
+      CARDINAL_CATALOG_CHAT_ID: ${CARDINAL_CATALOG_CHAT_ID:?Set the catalog channel}
+      CARDINAL_COVER_ROOT: /data/covers
+      CARDINAL_HEALTH_DIR: /run/cardinal
+      CARDINAL_BOT_MAX_POLL_AGE: ${CARDINAL_BOT_MAX_POLL_AGE:-90}
+    networks: [database, telegram]
+    volumes:
+      - ${CARDINAL_DATA_DIR}/covers:/data/covers:ro
+    tmpfs: ["/run/cardinal:mode=0700,uid=10001,gid=10001"]
+    stop_grace_period: 3m30s
+    healthcheck:
+      test: [CMD, python, -m, cardinal.health, bot]
+      interval: 30s
+      timeout: 15s
+      start_period: 2m
+      retries: 3
+
   worker:
-    extends: {file: compose.production.yaml, service: worker}
     image: ghcr.io/taeyelor/movimecardinal-worker:${CARDINAL_RELEASE:?Set a release identifier}
-    build: !reset null
+    platform: linux/amd64
+    init: true
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    logging: {driver: local}
+    command: [worker]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      telegram-api: {condition: service_healthy}
     environment:
       CARDINAL_DATABASE_URL: postgresql://cardinal:${CARDINAL_POSTGRES_PASSWORD:?Set a hex database password}@cardinal-postgres:5432/cardinal
       CARDINAL_TELEGRAM_API: http://cardinal-telegram-api:8081
       CARDINAL_TELEGRAM_PRIVATE_HTTP: http://cardinal-telegram-api:8081
+      CARDINAL_TELEGRAM_TOKEN: ${CARDINAL_TELEGRAM_TOKEN:?Set the bot token}
+      CARDINAL_ARCHIVE_CHAT_ID: ${CARDINAL_ARCHIVE_CHAT_ID:?Set the archive channel}
+      CARDINAL_CATALOG_CHAT_ID: ${CARDINAL_CATALOG_CHAT_ID:?Set the catalog channel}
+      CARDINAL_COVER_ROOT: /data/covers
+      CARDINAL_MEDIA_DIR: /data/media
+      CARDINAL_FONT_PATH: /usr/local/share/fonts/Vazirmatn-Regular.ttf
+      CARDINAL_HEALTH_DIR: /run/cardinal
+      CARDINAL_WORKER_MAX_SILENCE: ${CARDINAL_WORKER_MAX_SILENCE:-75}
+      CARDINAL_MEDIA_MAX_SECONDS: ${CARDINAL_MEDIA_MAX_SECONDS:-10800}
+      CARDINAL_TIMED_MAX_SECONDS: ${CARDINAL_TIMED_MAX_SECONDS:-240}
+      CARDINAL_PUBLICATION_MAX_SECONDS: ${CARDINAL_PUBLICATION_MAX_SECONDS:-900}
+      CARDINAL_QUEUE_MAX_AGE: ${CARDINAL_QUEUE_MAX_AGE:-3600}
+      CARDINAL_MODEL_BASE_URL: ${CARDINAL_MODEL_BASE_URL:?Set the translation provider URL}
+      CARDINAL_MODEL_ID: ${CARDINAL_MODEL_ID:?Set the model ID}
+      CARDINAL_MODEL_API_KEY: ${CARDINAL_MODEL_API_KEY:?Set the model API key}
+      CARDINAL_WALLET_SECRET: ${CARDINAL_WALLET_SECRET:?Set the wallet encryption secret}
+      CARDINAL_DOWNLOAD_UPLOAD_LIMIT: ${CARDINAL_DOWNLOAD_UPLOAD_LIMIT:-1K}
+      CARDINAL_DOWNLOAD_STALL_SECONDS: ${CARDINAL_DOWNLOAD_STALL_SECONDS:-120}
+      CARDINAL_DOWNLOAD_TIMEOUT_SECONDS: ${CARDINAL_DOWNLOAD_TIMEOUT_SECONDS:-3600}
       CARDINAL_WORKER_EXCLUDE_KINDS: render
+    networks: [database, telegram]
+    volumes:
+      - ${CARDINAL_DATA_DIR}/inbox:/data/inbox:ro
+      - ${CARDINAL_DATA_DIR}/media:/data/media
+      - ${CARDINAL_DATA_DIR}/covers:/data/covers
+    tmpfs: ["/run/cardinal:mode=0700,uid=10001,gid=10001"]
+    stop_grace_period: 5m
+    healthcheck:
+      test: [CMD, python, -m, cardinal.health, worker]
+      interval: 30s
+      timeout: 15s
+      start_period: 30s
+      retries: 3
+
   admin:
-    extends: {file: compose.production.yaml, service: admin}
     image: ghcr.io/taeyelor/movimecardinal-app:${CARDINAL_RELEASE:?Set a release identifier}
-    build: !reset null
+    platform: linux/amd64
+    init: true
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    logging: {driver: local}
+    command: [admin]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
     environment:
       CARDINAL_DATABASE_URL: postgresql://cardinal:${CARDINAL_POSTGRES_PASSWORD:?Set a hex database password}@cardinal-postgres:5432/cardinal
+      CARDINAL_ADMIN_BIND: 0.0.0.0
+      CARDINAL_ADMIN_TRUSTED_PROXY: ${CARDINAL_PROXY_IP:-172.30.88.10}
+      CARDINAL_ADMIN_HOSTS: ${CARDINAL_ADMIN_HOST:?Set the private panel hostname}
+      CARDINAL_ADMIN_SECRET: ${CARDINAL_ADMIN_SECRET:?Set the admin session secret}
+      CARDINAL_WALLET_SECRET: ${CARDINAL_WALLET_SECRET:?Set the wallet encryption secret}
+      CARDINAL_ADMIN_INBOX: /data/inbox
+      CARDINAL_MEDIA_DIR: /data/media
+      CARDINAL_COVER_ROOT: /data/covers
     networks:
+      database: {}
       panel:
         aliases: [cardinal-admin]
+    volumes:
+      - ${CARDINAL_DATA_DIR}/inbox:/data/inbox:ro
+      - ${CARDINAL_DATA_DIR}/media:/data/media:ro
+      - ${CARDINAL_DATA_DIR}/covers:/data/covers
+    healthcheck:
+      test: [CMD, python, -m, cardinal.health, panel]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
   worker-api:
-    extends: {file: compose.production.yaml, service: worker-api}
     image: ghcr.io/taeyelor/movimecardinal-app:${CARDINAL_RELEASE:?Set a release identifier}
-    build: !reset null
+    platform: linux/amd64
+    init: true
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    logging: {driver: local}
+    command: [remote-worker, --bind, 0.0.0.0:8090]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
     environment:
       CARDINAL_DATABASE_URL: postgresql://cardinal:${CARDINAL_POSTGRES_PASSWORD:?Set a hex database password}@cardinal-postgres:5432/cardinal
+      CARDINAL_MEDIA_DIR: /data/media
+      CARDINAL_REMOTE_WORKER_TOKEN: ${CARDINAL_REMOTE_WORKER_TOKEN:?Set a remote worker token}
+      CARDINAL_REMOTE_MAX_UPLOAD_BYTES: ${CARDINAL_REMOTE_MAX_UPLOAD_BYTES:-8589934592}
     networks:
+      database: {}
       panel:
         aliases: [cardinal-worker-api]
+    volumes:
+      - ${CARDINAL_DATA_DIR}/media:/data/media
+    stop_grace_period: 30s
+    healthcheck:
+      test: [CMD, python, -c, "from cardinal.remote_worker import check; raise SystemExit(not check('127.0.0.1', 8090))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
   proxy:
-    extends: {file: compose.production.yaml, service: proxy}
     image: ghcr.io/taeyelor/movimecardinal-coolify-proxy:${CARDINAL_PROXY_RELEASE:?Set a proxy release identifier}
-    build: !reset null
-    ports: !reset []
-    volumes: !reset []
+    platform: linux/amd64
+    restart: unless-stopped
+    logging: {driver: local}
+    depends_on:
+      admin: {condition: service_healthy}
     expose: ["8080"]
     healthcheck:
       test: [CMD-SHELL, "wget -q -O /dev/null --header='Host: ${CARDINAL_ADMIN_HOST:?Set the panel hostname}' http://127.0.0.1:8080/login"]
