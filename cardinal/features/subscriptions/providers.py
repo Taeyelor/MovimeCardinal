@@ -1,18 +1,17 @@
 import json
-import os
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener
 
 from ...telegram import NoRedirect
 from .trx_chain import HASH, read_block
-from .trx_orders import validate_address
 
 
-def sales_integrations_configured():
-    return all(os.environ.get(key) for key in (
-        "CARDINAL_TRX_CHAIN_URL", "CARDINAL_TRX_GENESIS_HASH", "CARDINAL_TRX_START_HEIGHT",
-        "CARDINAL_TRX_WALLET_URL", "CARDINAL_TRX_WALLET_TOKEN",
-    ))
+def sales_integrations_configured(db):
+    row = db.execute("""
+        SELECT master_address, master_key_encrypted, chain_url, genesis_hash, start_height
+        FROM trx_wallet_settings WHERE singleton
+    """).fetchone()
+    return bool(row and row[0] and row[1] and row[2] and row[3] and row[4] is not None)
 
 
 class TronChain:
@@ -28,11 +27,6 @@ class TronChain:
         self.genesis_hash = genesis_hash
         self.api_key = api_key
         self.opener = build_opener(NoRedirect())
-
-    @classmethod
-    def from_env(cls):
-        return cls(os.environ["CARDINAL_TRX_CHAIN_URL"], os.environ["CARDINAL_TRX_GENESIS_HASH"],
-                   os.environ.get("CARDINAL_TRX_CHAIN_KEY"))
 
     def call(self, method, payload):
         headers = {"Content-Type": "application/json"}
@@ -54,18 +48,3 @@ class TronChain:
     def check_network(self):
         if read_block(self.block(0))[1] != self.genesis_hash:
             raise ValueError("TRON provider returned the wrong genesis block.")
-
-
-def wallet_address(order_id):
-    url = os.environ["CARDINAL_TRX_WALLET_URL"]
-    parsed = urlsplit(url)
-    if (not parsed.hostname or parsed.username or parsed.password or parsed.fragment or parsed.query
-            or (parsed.scheme != "https" and not
-                (parsed.scheme == "http" and parsed.hostname in {"127.0.0.1", "localhost", "::1"}))):
-        raise ValueError("Wallet service requires HTTPS or loopback HTTP.")
-    key = f"cardinal-order-{order_id}"
-    request = Request(url, json.dumps({"reference": key}).encode(),
-                      {"Content-Type": "application/json", "Idempotency-Key": key,
-                       "Authorization": f"Bearer {os.environ['CARDINAL_TRX_WALLET_TOKEN']}"})
-    with build_opener(NoRedirect()).open(request, timeout=10) as response:
-        return validate_address(json.load(response)["address"])

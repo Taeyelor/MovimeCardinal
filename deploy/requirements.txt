@@ -8,6 +8,7 @@ markupsafe==3.0.4
 pillow==13.0.0
 psycopg==3.3.10
 psycopg-binary==3.3.10
+qrcode==8.2
 waitress==3.0.2
 werkzeug==3.1.9
 wtforms==3.3.2

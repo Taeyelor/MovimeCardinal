@@ -1,0 +1,12 @@
+{% macro pager(pagination, page_url) %}
+{% if pagination and pagination.total > 0 %}
+<nav class="pagination" aria-label="صفحه‌بندی">
+  <span class="muted">{{ pagination.start }}–{{ pagination.end }} از {{ pagination.total }}</span>
+  <div class="pagination-links">
+    {% if pagination.has_prev %}<a href="{{ page_url(pagination.prev_page) }}">‹ قبلی</a>{% endif %}
+    <span aria-current="page">صفحهٔ {{ pagination.page }} از {{ pagination.pages }}</span>
+    {% if pagination.has_next %}<a href="{{ page_url(pagination.next_page) }}">بعدی ›</a>{% endif %}
+  </div>
+</nav>
+{% endif %}
+{% endmacro %}

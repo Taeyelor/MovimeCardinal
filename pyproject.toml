@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "cardinal"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = ["psycopg[binary]>=3.2,<4"]
+dependencies = ["psycopg[binary]>=3.2,<4", "qrcode>=8,<9"]
 
 [project.optional-dependencies]
 admin = ["Flask>=3.1,<4", "Flask-WTF>=1.2,<2", "waitress>=3,<4", "Pillow>=12.2,<14"]

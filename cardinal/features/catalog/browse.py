@@ -51,13 +51,15 @@ def qualities(connection, api, user_id, episode_id):
         SELECT height FROM renditions WHERE episode_id = %s AND archive_message_id IS NOT NULL
         ORDER BY height
     """, (episode_id,)).fetchall()
-    if not heights:
-        return send(api, user_id, "هیچ کیفیتی برای این قسمت آماده نیست.")
     anime_id, number = episode
-    send(api, user_id, f"کیفیت قسمت {number} را انتخاب کنید.", [
-        [button(f"{height}p", f"get:{episode_id}:{height}") for (height,) in heights],
-        [button("فهرست قسمت‌ها", f"list:{anime_id}:0")],
-    ])
+    rows = []
+    if heights:
+        rows.append([button(f"{height}p", f"get:{episode_id}:{height}") for (height,) in heights])
+    rows.append([button("گزارش مشکل این قسمت", f"report:{episode_id}")])
+    rows.append([button("فهرست قسمت‌ها", f"list:{anime_id}:0")])
+    text = (f"کیفیت قسمت {number} را انتخاب کنید." if heights
+            else "هیچ کیفیتی برای این قسمت آماده نیست.")
+    send(api, user_id, text, rows)
 
 
 def list_animes(connection, api, user_id):

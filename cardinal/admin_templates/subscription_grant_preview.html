@@ -11,7 +11,7 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="confirmation" value="{{ confirmation }}">
     <button>ثبت اشتراک هدیه</button>
-    <a href="{{ url_for('subscriptions.lookup', telegram_id=telegram_id) }}">انصراف</a>
+    <a href="{{ url_for('subscriptions.user', telegram_id=telegram_id) }}">انصراف</a>
   </form>
 </section>
 {% endblock %}

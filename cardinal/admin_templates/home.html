@@ -9,7 +9,7 @@
 <div class="section-heading"><h2>کارهای در انتظار</h2><p>برای رسیدگی، یکی از صف‌ها را باز کنید.</p></div>
 <div class="queue-grid">
 {% for key, symbol, title, hint, endpoint, state in [
-    ('content','content','بازبینی قسمت‌ها','بررسی و تأیید خروجی‌های 720p و 1080p','content.listing','review'),
+    ('content','content','بازبینی قسمت‌ها','بررسی و تأیید خروجی‌های 720p و 1080p','content.episodes','review'),
     ('publish','publish','آمادهٔ انتشار','ارسال قسمت‌های تأییدشده به تلگرام','publications.listing','ready'),
     ('payments','payments','بررسی پرداخت‌ها','رسیدگی به واریزهای استثنایی','subscriptions.payments',none)] %}
   {% if key in queues %}
@@ -22,10 +22,17 @@
 {% endfor %}
 </div>
 {% if 'subscriptions' in g.permissions %}
+<section class="card wallet-summary">
+  <div class="panel-heading"><h2>موجودی کیف پول مادر</h2><a href="{{ url_for('wallets.listing') }}">مدیریت کیف پول</a></div>
+  <p class="wallet-balance"><strong>{{ "{:,}".format(master_sun) }}</strong> <span>TRX</span></p>
+  <p class="muted">{% if master_usd is not none %}معادل دلاری: ${{ '%.2f'|format(master_usd) }}{% else %}قیمت در دسترس نیست{% endif %}</p>
+</section>
+{% endif %}
+{% if 'subscriptions' in g.permissions %}
 <section class="card action-strip">
   <span class="tile-icon">{{ icon('users', 23) }}</span>
-  <div><h2>کاربران و اشتراک</h2><p>با شناسهٔ تلگرام، وضعیت دسترسی و سابقهٔ سفارش کاربر را پیدا کنید.</p></div>
-  <a class="button secondary" href="{{ url_for('subscriptions.lookup') }}">جست‌وجوی کاربر {{ icon('arrow', 16) }}</a>
+  <div><h2>کاربران و اشتراک</h2><p>فهرست کاربران، وضعیت دسترسی، پرداخت‌ها و رویدادهای هر کاربر را ببینید.</p></div>
+  <a class="button secondary" href="{{ url_for('subscriptions.lookup') }}">فهرست کاربران {{ icon('arrow', 16) }}</a>
 </section>
 {% endif %}
 {% endblock %}

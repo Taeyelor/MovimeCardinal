@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from 'ui.html' import badge, back %}
+{% from '_pagination.html' import pager %}
 {% block title %}انتشار · Cardinal{% endblock %}
 {% block content %}
 {% if info %}{{ back(url_for('publications.listing'), 'فهرست انتشار') }}{% endif %}
@@ -63,11 +64,12 @@
     {% endif %}
   {% endif %}
 {% else %}
-  <div class="panel-heading"><h2>صف انتشار</h2><span class="muted">{{ episodes|length }} قسمت</span></div>
+  <div class="panel-heading"><h2>صف انتشار</h2><span class="muted">{{ pagination.total }} قسمت</span></div>
   <nav class="filter" aria-label="فیلتر انتشار"><a href="{{ url_for('publications.listing') }}" {% if not only_ready %}aria-current="true"{% endif %}>همه</a><a href="{{ url_for('publications.listing', state='ready') }}" {% if only_ready %}aria-current="true"{% endif %}>آمادهٔ انتشار</a></nav>
   <ul class="resource-list">{% for id, title, number, published in episodes %}
     <li><a href="{{ url_for('publications.episode', episode_id=id) }}">{{ title }} — قسمت {{ number }}{{ badge('published' if published else 'ready') }}</a></li>
   {% else %}<li class="empty">قسمت تأییدشده‌ای برای نمایش وجود ندارد.</li>{% endfor %}</ul>
+  {{ pager(pagination, page_url) }}
 {% endif %}
 </section>
 {% endblock %}

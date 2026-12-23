@@ -15,6 +15,7 @@ from .features.localization.intake import register
 from .features.localization.render import review
 from .features.localization import render_settings
 from .features.ingestion import onboarding
+from .pagination import page_url, paginate, parse_page
 
 content = Blueprint("content", __name__, url_prefix="/content")
 VIDEO_SUFFIXES = {".mkv", ".mp4", ".mov", ".webm", ".m4v"}
@@ -58,17 +59,60 @@ def selected_file(name, suffixes):
 @content.get("/")
 @permitted("content")
 def listing():
+    page = parse_page(request.args.get("page"))
+    query = request.args.get("q", "").strip()
+    status = request.args.get("status", "").strip() or None
+    if status not in STATUSES:
+        status = None
+    with connect() as db:
+        total = db.execute(f"""
+            SELECT count(*) FROM animes
+            WHERE {active_title_sql("animes.id")}
+              AND (%s='' OR title_fa ILIKE %s OR title_en ILIKE %s OR title_original ILIKE %s)
+              AND (%s::text IS NULL OR status=%s)
+        """, (query, f"%{query}%", f"%{query}%", f"%{query}%", status, status)).fetchone()[0]
+        pagination = paginate(total, page)
+        animes = db.cursor(row_factory=dict_row).execute(f"""
+            SELECT a.id, a.title_en, a.title_fa, a.title_original, a.status, a.cover_path,
+                   a.release_year, a.release_season,
+                   (SELECT count(*) FROM episodes e WHERE e.anime_id=a.id) AS episode_count,
+                   (SELECT count(*) FROM episodes e WHERE e.anime_id=a.id
+                    AND e.published_at IS NOT NULL) AS published_count,
+                   (SELECT max(e.created_at) FROM episodes e WHERE e.anime_id=a.id) AS last_episode_at
+            FROM animes a
+            WHERE {active_title_sql("a.id")}
+              AND (%s='' OR a.title_fa ILIKE %s OR a.title_en ILIKE %s OR a.title_original ILIKE %s)
+              AND (%s::text IS NULL OR a.status=%s)
+            ORDER BY a.id DESC
+            LIMIT %s OFFSET %s
+        """, (query, f"%{query}%", f"%{query}%", f"%{query}%", status, status,
+              pagination["page_size"], pagination["offset"])).fetchall()
+        deletions = db.execute("""
+            SELECT anime_id,title FROM anime_deletions WHERE completed_at IS NULL ORDER BY requested_at DESC
+        """).fetchall()
+    return render_template("content.html", animes=animes, query=query, status=status,
+                           pagination=pagination, deletions=deletions, statuses=STATUSES,
+                           page_url=page_url("content.listing", q=query, status=status))
+
+
+@content.get("/episodes")
+@permitted("content")
+def episodes():
     state = request.args.get("state")
     state = state if state in {"review", "pending", "ready", "rejected"} else None
+    page = parse_page(request.args.get("page"))
     with connect() as db:
-        animes = db.execute(f"""
-            SELECT id,title_en FROM animes
-            WHERE {active_title_sql("animes.id")} ORDER BY id DESC
-        """).fetchall()
-        episodes = db.cursor(row_factory=dict_row).execute(f"""
-            SELECT e.id,a.title_en,e.episode_num,e.render_status,e.published_at,
-                   e.intake_error IS NOT NULL AS intake_failed, e.download_error IS NOT NULL AS download_failed,
-                   job.kind,job.status AS job_status,job.progress_percent,job.progress_detail
+        total = db.execute(f"""
+            SELECT count(*) FROM episodes e JOIN animes a ON a.id=e.anime_id
+            WHERE (%s::text IS NULL OR e.render_status=%s) AND {active_title_sql("a.id")}
+        """, (state, state)).fetchone()[0]
+        pagination = paginate(total, page)
+        rows = db.cursor(row_factory=dict_row).execute(f"""
+            SELECT e.id, a.title_en, a.title_fa, e.episode_num, e.render_status, e.published_at,
+                   e.created_at,
+                   e.intake_error IS NOT NULL AS intake_failed,
+                   e.download_error IS NOT NULL AS download_failed,
+                   job.kind, job.status AS job_status, job.progress_percent, job.progress_detail
             FROM episodes e JOIN animes a ON a.id=e.anime_id
             LEFT JOIN LATERAL (
                 SELECT kind,status,progress_percent,progress_detail FROM jobs
@@ -76,12 +120,38 @@ def listing():
                   AND payload->>'episode_id'=e.id::text ORDER BY id DESC LIMIT 1
             ) job ON true
             WHERE (%s::text IS NULL OR e.render_status=%s)
-              AND {active_title_sql("a.id")} ORDER BY e.id DESC
-        """, (state, state)).fetchall()
-        deletions = db.execute("""
-            SELECT anime_id,title FROM anime_deletions WHERE completed_at IS NULL ORDER BY requested_at DESC
-        """).fetchall()
-    return render_template("content.html", animes=animes, episodes=episodes, state=state, deletions=deletions)
+              AND {active_title_sql("a.id")}
+            ORDER BY e.created_at DESC, e.id DESC
+            LIMIT %s OFFSET %s
+        """, (state, state, pagination["page_size"], pagination["offset"])).fetchall()
+    return render_template("all_episodes.html", episodes=rows, state=state, pagination=pagination,
+                           page_url=page_url("content.episodes", state=state))
+
+
+@content.get("/anime/<int:anime_id>/detail")
+@permitted("content")
+def anime_detail(anime_id):
+    with connect() as db:
+        anime = db.cursor(row_factory=dict_row).execute(f"""
+            SELECT * FROM animes WHERE id=%s AND {active_title_sql("animes.id")}
+        """, (anime_id,)).fetchone()
+        if anime is None:
+            abort(404)
+        rows = db.cursor(row_factory=dict_row).execute("""
+            SELECT e.id, e.episode_num, e.render_status, e.published_at, e.created_at,
+                   e.intake_error IS NOT NULL AS intake_failed,
+                   e.download_error IS NOT NULL AS download_failed,
+                   job.kind, job.status AS job_status, job.progress_percent, job.progress_detail
+            FROM episodes e
+            LEFT JOIN LATERAL (
+                SELECT kind,status,progress_percent,progress_detail FROM jobs
+                WHERE kind IN ('download','intake','translate','proofread','render')
+                  AND payload->>'episode_id'=e.id::text ORDER BY id DESC LIMIT 1
+            ) job ON true
+            WHERE e.anime_id=%s ORDER BY e.episode_num DESC
+        """, (anime_id,)).fetchall()
+    return render_template("anime_detail.html", anime=anime, episodes=rows,
+                           statuses=STATUSES, seasons=SEASONS)
 
 
 @content.route("/anime/<int:anime_id>/delete", methods=("GET", "POST"))
@@ -210,11 +280,7 @@ def anime_rss(anime_id):
     if request.method == "POST":
         action = request.form.get("action")
         if action == "fetch":
-            try:
-                with connect() as db:
-                    items = onboarding.list_items(db, anime_id)
-            except ValueError as error:
-                flash(str(error))
+            return redirect(url_for("content.anime_rss", anime_id=anime_id, fetched="1"), code=303)
         elif action == "generate":
             sample_title = request.form.get("sample_title", "").strip()
 
@@ -239,8 +305,20 @@ def anime_rss(anime_id):
                 return redirect(url_for("content.anime_rss", anime_id=anime_id), code=303)
         else:
             abort(400)
+    if request.args.get("fetched") == "1":
+        try:
+            with connect() as db:
+                items = onboarding.list_items(db, anime_id)
+        except ValueError as error:
+            flash(str(error))
+    items_pagination = None
+    if items is not None:
+        items_pagination = paginate(len(items), parse_page(request.args.get("page")))
+        items = items[items_pagination["offset"]:items_pagination["offset"] + items_pagination["page_size"]]
     return render_template("anime_rss.html", anime_id=anime_id, info=context,
-                           items=items, preview=preview, weekdays=WEEKDAYS)
+                           items=items, preview=preview, weekdays=WEEKDAYS,
+                           items_pagination=items_pagination,
+                           page_url=page_url("content.anime_rss", anime_id=anime_id, fetched="1"))
 
 
 @content.get("/anime/<int:anime_id>/cover")

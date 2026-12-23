@@ -127,6 +127,32 @@ video { display:block; width:100%; aspect-ratio:16/9; background:#111f36; border
 .plan-row button { margin-inline-start:auto; }
 .detail-panel { margin-block-start:.65rem; }
 .identifier { overflow-wrap:anywhere; }
+.pagination { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.6rem; margin-block-start:.9rem; }
+.pagination-links { display:flex; align-items:center; gap:.5rem; }
+.pagination-links a { padding:.3rem .7rem; border:1px solid #bbcce3; border-radius:.5rem; text-decoration:none; background:white; }
+.pagination-links a:hover { background:#edf3ff; }
+.pagination-links span[aria-current] { color:var(--muted); }
+.anime-grid { display:grid; gap:1rem; grid-template-columns:repeat(auto-fill,minmax(min(100%,13rem),1fr)); margin-block-start:.6rem; }
+.anime-card { display:flex; flex-direction:column; border:1px solid var(--border); border-radius:.75rem; overflow:hidden; text-decoration:none; color:var(--ink); background:white; }
+.anime-card:hover { border-color:#8eade3; box-shadow:0 8px 24px #16386a14; }
+.anime-cover { aspect-ratio:2/3; background:#eef3fb; display:grid; place-items:center; overflow:hidden; }
+.anime-cover img { width:100%; height:100%; object-fit:cover; display:block; }
+.cover-placeholder { color:#9db3d4; }
+.anime-meta { display:grid; gap:.35rem; padding:.7rem; }
+.anime-title { font-size:.98rem; line-height:1.4; }
+.anime-tags { display:flex; flex-wrap:wrap; gap:.3rem; }
+.wallet-summary .wallet-balance { font:700 2rem/1.2 system-ui,sans-serif; display:flex; align-items:baseline; gap:.4rem; }
+.wallet-summary .wallet-balance span { font-size:.9rem; color:var(--muted); }
+.detail-grid { display:grid; grid-template-columns:max-content 1fr; gap:.3rem .9rem; }
+.detail-grid dt { font-weight:700; }
+.detail-grid dd { margin:0; }
+.ticket-thread { list-style:none; padding:0; margin:0; display:grid; gap:.7rem; }
+.ticket-message { padding:.7rem .85rem; border:1px solid var(--border); border-radius:.65rem; background:#f7faff; }
+.ticket-message.operator { background:#eef7f2; border-color:#bfe3d3; }
+.ticket-message.system { background:#f2f4f8; color:var(--muted); }
+.ticket-meta { display:flex; justify-content:space-between; gap:.5rem; margin-block-end:.3rem; }
+.close-form { margin-block-start:.8rem; }
+.timeline li { display:flex; justify-content:space-between; gap:1rem; padding:.55rem 0; }
 .guest main { display:grid; min-height:100vh; align-items:center; }
 .login-layout { display:grid; grid-template-columns: 1fr 1fr; width:min(100%,54rem); min-height:30rem; margin:auto; overflow:hidden; border:1px solid var(--border); border-radius:1.25rem; background:white; box-shadow:0 20px 54px #172c551a; }
 .login-intro { display:flex; flex-direction:column; align-items:start; justify-content:space-between; gap:2rem; padding:clamp(1.4rem,4vw,2.5rem); color:white; background:radial-gradient(ellipse at 0 0,#335ba4,transparent 64%),#152746; }

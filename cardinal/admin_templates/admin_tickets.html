@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from 'ui.html' import ticket_badge %}
+{% from '_pagination.html' import pager %}
+{% block title %}تیکت‌ها · Cardinal{% endblock %}
+{% block content %}
+<div class="page-heading"><div><p class="eyebrow">پشتیبانی</p><h1>تیکت‌های پشتیبانی</h1><p>گزارش‌های کاربران را ببینید و پاسخ دهید؛ پاسخ در ربات به کاربر تحویل داده می‌شود.</p></div></div>
+<section class="card">
+  <div class="panel-heading"><h2>فهرست تیکت‌ها</h2><span class="muted">{{ pagination.total }} تیکت</span></div>
+  <nav class="filter" aria-label="وضعیت تیکت">
+    {% for value, label in [(none, 'همه'), ('open', 'در انتظار اپراتور'), ('answered', 'پاسخ داده شده'), ('closed', 'بسته')] %}
+    <a href="{{ url_for('support.listing', status=value) }}" {% if value == status %}aria-current="true"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  {% if tickets %}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">تیکت</th><th scope="col">کاربر</th><th scope="col">وضعیت</th><th scope="col">آخرین پیام</th><th scope="col">به‌روزرسانی</th><th scope="col">اقدام</th></tr></thead>
+    <tbody>{% for ticket in tickets %}
+      <tr>
+        <th scope="row">#{{ ticket.id }}</th>
+        <td><bdi>{{ ticket.telegram_id }}</bdi>{% if ticket.username %} <span class="muted">@{{ ticket.username }}</span>{% endif %}</td>
+        <td>{{ ticket_badge(ticket.status) }}</td>
+        <td class="muted">{% if ticket.last_body %}{{ ticket.last_body|truncate(60) }}{% endif %}</td>
+        <td><bdi>{{ ticket.updated_at.strftime('%Y-%m-%d %H:%M') }}</bdi></td>
+        <td><a href="{{ url_for('support.detail', ticket_id=ticket.id) }}">مشاهده و پاسخ <span class="sr-only">تیکت {{ ticket.id }}</span></a></td>
+      </tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {{ pager(pagination, page_url) }}
+  {% else %}<p class="empty">{{ 'تیکتی با این وضعیت وجود ندارد.' if status else 'هنوز تیکتی ثبت نشده است.' }}</p>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from 'ui.html' import back %}
+{% block title %}انتقال از کیف مادر · Cardinal{% endblock %}
+{% block content %}
+{{ back(url_for('wallets.listing'), 'کیف پول‌ها') }}
+<div class="page-heading"><div><p class="eyebrow">TRON / TRX</p><h1>انتقال از کیف مادر</h1><p>مبلغ را به یک آدرس TRX بیرونی منتقل کنید.</p></div></div>
+{% if preview %}
+<section class="card form-panel">
+  <div class="panel-heading"><h2>تأیید انتقال</h2></div>
+  <dl>
+    <dt>آدرس مقصد</dt><dd><bdi dir="ltr" class="identifier">{{ destination }}</bdi></dd>
+    <dt>مبلغ</dt><dd><bdi>{{ amount }} TRX</bdi> ({{ "{:,}".format(amount_sun) }} SUN)</dd>
+  </dl>
+  <p class="notice">پس از تأیید، انتقال به‌صورت برگشت‌ناپذیر روی شبکهٔ TRON انجام می‌شود.</p>
+  <form method="post" class="fields">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="confirmation" value="{{ confirmation }}">
+    <button name="action" value="confirm">تأیید و ارسال انتقال</button>
+  </form>
+  <p><a href="{{ url_for('wallets.transfer') }}">بازگشت و ویرایش</a></p>
+</section>
+{% else %}
+<section class="card form-panel">
+  <form method="post" class="fields">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>آدرس مقصد <input name="destination" dir="ltr" value="{{ destination or '' }}" placeholder="T..." required></label>
+    <label>مبلغ (TRX) <input name="amount" inputmode="decimal" value="{{ amount or '' }}" placeholder="مثلاً 12.5" required></label>
+    <button name="action" value="preview">پیش‌نمایش انتقال</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

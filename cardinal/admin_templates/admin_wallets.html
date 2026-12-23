@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from 'ui.html' import badge, wallet_badge %}
+{% from '_pagination.html' import pager %}
+{% block title %}کیف پول · Cardinal{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div><p class="eyebrow">TRON / TRX</p><h1>کیف پول‌ها</h1><p>کیف مادر و کیف‌های فرزند، موجودی و انتقال‌ها را مدیریت کنید.</p></div>
+  <div class="actions">
+    <a class="button secondary" href="{{ url_for('wallets.settings') }}">تنظیمات کیف پول</a>
+    <a class="button" href="{{ url_for('wallets.transfer') }}">انتقال از کیف مادر</a>
+  </div>
+</div>
+{% if not configured %}
+<p class="notice notice-error">تنظیمات کیف پول کامل نیست؛ برای فعال‌سازی فروش و انتقال‌ها ابتدا <a href="{{ url_for('wallets.settings') }}">تنظیمات کیف پول</a> را کامل کنید.</p>
+{% endif %}
+<section class="card">
+  <div class="panel-heading"><h2>فهرست کیف‌ها</h2><span class="muted">{{ pagination.total }} کیف</span></div>
+  {% if wallets %}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">آدرس</th><th scope="col">نقش</th><th scope="col">موجودی</th><th scope="col">وضعیت</th><th scope="col">آخرین انتقال</th></tr></thead>
+    <tbody>{% for wallet in wallets %}
+      <tr>
+        <th scope="row"><bdi class="identifier" dir="ltr">{{ wallet.address }}</bdi></th>
+        <td>{{ 'مادر' if wallet.role == 'master' else 'فرزند' }}</td>
+        <td><bdi>{{ "{:,}".format(wallet.balance_sun) }} SUN</bdi></td>
+        <td>{{ wallet_badge(wallet.status) }}</td>
+        <td>{% if wallet.last_transfer %}<bdi>{{ wallet.last_transfer.strftime('%Y-%m-%d %H:%M') }}</bdi>{% else %}<span class="muted">—</span>{% endif %}</td>
+      </tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {{ pager(pagination, page_url) }}
+  {% else %}<p class="empty">هنوز کیف پولی ثبت نشده است.</p>{% endif %}
+</section>
+<section class="card">
+  <div class="panel-heading"><h2>سابقهٔ انتقال‌ها</h2><span class="muted">{{ transfers_pagination.total }} انتقال</span></div>
+  {% if transfers %}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">نوع</th><th scope="col">مبدأ</th><th scope="col">مقصد</th><th scope="col">مبلغ</th><th scope="col">وضعیت</th><th scope="col">زمان</th></tr></thead>
+    <tbody>{% for transfer in transfers %}
+      <tr>
+        <td>{{ 'خودکار' if transfer.kind == 'sweep' else 'دستی' }}{% if transfer.username %} <span class="muted">({{ transfer.username }})</span>{% endif %}</td>
+        <td><bdi class="identifier" dir="ltr">{{ transfer.source_address[:10] }}…</bdi></td>
+        <td><bdi class="identifier" dir="ltr">{{ transfer.destination_address[:10] }}…</bdi></td>
+        <td><bdi>{{ "{:,}".format(transfer.amount_sun) }} SUN</bdi></td>
+        <td>{{ badge(transfer.status) }}{% if transfer.tx_id %} <small class="muted" dir="ltr">{{ transfer.tx_id[:12] }}…</small>{% endif %}{% if transfer.error %} <small class="muted">{{ transfer.error }}</small>{% endif %}</td>
+        <td><bdi>{{ transfer.created_at.strftime('%Y-%m-%d %H:%M') }}</bdi></td>
+      </tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% if transfers_pagination.pages > 1 %}
+  <nav class="pagination" aria-label="صفحه‌بندی انتقال‌ها">
+    <span class="muted">{{ transfers_pagination.start }}–{{ transfers_pagination.end }} از {{ transfers_pagination.total }}</span>
+    <div class="pagination-links">
+      {% if transfers_pagination.has_prev %}<a href="{{ url_for('wallets.listing', tpage=transfers_pagination.prev_page) }}">‹ قبلی</a>{% endif %}
+      <span aria-current="page">صفحهٔ {{ transfers_pagination.page }} از {{ transfers_pagination.pages }}</span>
+      {% if transfers_pagination.has_next %}<a href="{{ url_for('wallets.listing', tpage=transfers_pagination.next_page) }}">بعدی ›</a>{% endif %}
+    </div>
+  </nav>
+  {% endif %}
+  {% else %}<p class="empty">هنوز انتقالی ثبت نشده است.</p>{% endif %}
+</section>
+{% endblock %}

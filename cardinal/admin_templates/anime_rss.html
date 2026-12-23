@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from 'ui.html' import csrf, back with context %}
+{% from '_pagination.html' import pager %}
 {% block title %}فید RSS · Cardinal{% endblock %}
 {% block content %}
 {{ back(url_for('content.anime', anime_id=anime_id), 'ویرایش انیمه') }}
@@ -26,6 +27,7 @@
     <div class="actions"><button>ساخت الگو با مدل</button></div>
   </form>
   {% else %}<p class="muted">آیتمی در فید پیدا نشد.</p>{% endif %}
+  {{ pager(items_pagination, page_url) }}
 </section>
 {% endif %}
 {% if info.rss_pattern %}

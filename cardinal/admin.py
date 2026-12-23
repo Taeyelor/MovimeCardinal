@@ -128,6 +128,8 @@ def create_app(settings):
     @app.get("/")
     def home():
         queues = {}
+        master_sun = 0
+        master_usd = None
         active = active_title_sql("episodes.anime_id")
         queries = {
             "content": f"SELECT count(*) FROM episodes WHERE render_status='review' AND {active}",
@@ -139,7 +141,13 @@ def create_app(settings):
             for permission, sql in queries.items():
                 if permission in g.permissions:
                     queues["payments" if permission == "subscriptions" else permission] = db.execute(sql).fetchone()[0]
-        return render_template("home.html", queues=queues)
+            if "subscriptions" in g.permissions:
+                from .features.subscriptions import wallet_ops
+
+                master_sun = wallet_ops.master_balance(db)
+                master_usd = wallet_ops.usd_value(master_sun)
+        return render_template("home.html", queues=queues,
+                               master_sun=master_sun, master_usd=master_usd)
 
     @app.route("/login", methods=("GET", "POST"))
     def login():
@@ -189,10 +197,14 @@ def create_app(settings):
     from .admin_content import content
     from .admin_publication import publications
     from .admin_subscriptions import subscriptions
+    from .admin_support import support
+    from .admin_wallets import wallets
 
     app.register_blueprint(content)
     app.register_blueprint(publications)
     app.register_blueprint(subscriptions)
+    app.register_blueprint(support)
+    app.register_blueprint(wallets)
 
     @app.get("/health/ready")
     def readiness():

@@ -114,13 +114,16 @@ def apply_block(db, block):
 
 
 def release_addresses(db):
-    db.execute("""
+    released = db.execute("""
         UPDATE trx_allocations a SET released_at=clock_timestamp()
         FROM trx_payment_orders p, trx_chain_cursor c
         WHERE a.order_id=p.id AND a.released_at IS NULL AND p.state IN ('expired','paid')
           AND clock_timestamp()>=a.release_after AND c.block_time>a.release_after
           AND NOT EXISTS (SELECT 1 FROM trx_transfers t WHERE t.address=a.address AND t.disposition='review')
-    """)
+        RETURNING a.address, a.order_id
+    """).fetchall()
+    for address, order_id in released:
+        enqueue(db, f"wallet-sweep-order:{order_id}", "timed", "wallet_sweep", {"address": address})
 
 
 def request_check(db, order_id, user_id):

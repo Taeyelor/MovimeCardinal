@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from 'ui.html' import ticket_badge, back %}
+{% block title %}تیکت #{{ ticket.id }} · Cardinal{% endblock %}
+{% block content %}
+{{ back(url_for('support.listing'), 'فهرست تیکت‌ها') }}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">تیکت پشتیبانی</p>
+    <h1>تیکت #{{ ticket.id }} {{ ticket_badge(ticket.status) }}</h1>
+    <p>کاربر: <a href="{{ url_for('subscriptions.user', telegram_id=ticket.telegram_id) }}"><bdi>{{ ticket.telegram_id }}</bdi></a>{% if ticket.username %} · @{{ ticket.username }}{% endif %}
+      {% if ticket.episode_id %} · قسمت: <a href="{{ url_for('content.episode', episode_id=ticket.episode_id) }}">#{{ ticket.episode_id }}</a>{% endif %}
+      · ایجاد: <bdi>{{ ticket.created_at.strftime('%Y-%m-%d %H:%M') }}</bdi></p>
+  </div>
+</div>
+<section class="card">
+  <div class="panel-heading"><h2>گفت‌وگو</h2></div>
+  <ul class="ticket-thread">
+    {% for message in messages %}
+    <li class="ticket-message {{ message.author }}">
+      <div class="ticket-meta">
+        <strong>{{ {'user':'کاربر', 'operator':'اپراتور', 'system':'سامانه'}[message.author] }}{% if message.operator %} ({{ message.operator }}){% endif %}</strong>
+        <span class="muted"><bdi>{{ message.created_at.strftime('%Y-%m-%d %H:%M') }}</bdi></span>
+      </div>
+      <p>{{ message.body }}</p>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% if ticket.status != 'closed' %}
+<section class="card form-panel">
+  <div class="panel-heading"><h2>پاسخ به کاربر</h2></div>
+  <form method="post" action="{{ url_for('support.reply', ticket_id=ticket.id) }}" class="fields">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>متن پاسخ <textarea name="body" rows="4" maxlength="4000" required></textarea></label>
+    <button>ارسال پاسخ در ربات</button>
+  </form>
+  <form method="post" action="{{ url_for('support.close', ticket_id=ticket.id) }}" class="close-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="secondary">بستن تیکت (بدون نیاز به پاسخ بیشتر کاربر)</button>
+  </form>
+</section>
+{% else %}
+<p class="notice">این تیکت بسته شده است.</p>
+{% endif %}
+{% endblock %}

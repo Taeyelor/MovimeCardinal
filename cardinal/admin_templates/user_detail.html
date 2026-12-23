@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from 'ui.html' import badge, ticket_badge, back %}
+{% from '_pagination.html' import pager %}
+{% block title %}کاربر {{ telegram_id }} · Cardinal{% endblock %}
+{% block content %}
+{{ back(url_for('subscriptions.lookup'), 'فهرست کاربران') }}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">جزئیات کاربر</p>
+    <h1><bdi>{{ profile.telegram_id }}</bdi>{% if profile.username %} <span class="muted">@{{ profile.username }}</span>{% endif %}</h1>
+    <p>اشتراک: {{ badge('active' if profile.active else 'inactive') }}
+      {% if profile.sub_expires_at %} — پایان: <bdi>{{ profile.sub_expires_at.strftime('%Y-%m-%d %H:%M') }}</bdi>{% endif %}
+      · سهمیهٔ آزمایشی: {{ {'sent':'مصرف شده','unknown':'نیازمند بررسی','sending':'در حال ارسال'}.get(profile.trial_state, 'قابل استفاده') }}
+      · عضویت: <bdi>{{ profile.created_at.strftime('%Y-%m-%d') }}</bdi></p>
+  </div>
+</div>
+<section class="card">
+  <div class="panel-heading"><h2>اعطای اشتراک هدیه</h2></div>
+  <form method="post" action="{{ url_for('subscriptions.gift_preview', telegram_id=profile.telegram_id) }}" class="search-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>تعداد روز <input name="days" inputmode="numeric" placeholder="مثلاً ۸۰۰" required></label>
+    <button>پیش‌نمایش هدیه</button>
+  </form>
+</section>
+<section class="card">
+  <div class="panel-heading"><h2>سابقهٔ اشتراک‌های هدیه</h2><span class="muted">{{ gifts|length }} هدیه</span></div>
+  <ul class="resource-list">{% for gift in gifts %}
+    <li><span>اپراتور: <bdi>{{ gift.username }}</bdi> · {{ gift.days }} روز</span>
+      <span class="muted">ثبت: <bdi>{{ gift.granted_at.strftime('%Y-%m-%d %H:%M') }}</bdi> · پایان: <bdi>{{ gift.expires_at.strftime('%Y-%m-%d') }}</bdi></span></li>
+  {% else %}<li class="muted">هدیه‌ای ثبت نشده است.</li>{% endfor %}</ul>
+</section>
+<section class="card">
+  <div class="panel-heading"><h2>سفارش‌ها و پرداخت‌ها</h2><span class="muted">{{ orders|length }} سفارش</span></div>
+  {% if orders %}
+  <div class="table-wrap"><table><thead><tr><th scope="col">سفارش</th><th scope="col">پلن</th><th scope="col">مبلغ</th><th scope="col">وضعیت</th><th scope="col">زمان</th></tr></thead>
+  <tbody>{% for order in orders %}
+    <tr><th scope="row">#{{ order.id }}</th><td>{{ order.plan_name }}</td>
+      <td><bdi>{{ order.amount_sun }} SUN</bdi></td><td>{{ badge(order.state) }}</td>
+      <td><bdi>{{ order.created_at.strftime('%Y-%m-%d %H:%M') }}</bdi></td></tr>
+  {% endfor %}</tbody></table></div>
+  {% else %}<p class="muted">سفارشی وجود ندارد.</p>{% endif %}
+</section>
+<section class="card">
+  <div class="panel-heading"><h2>رویدادها و اقدام‌های اپراتور</h2><span class="muted">{{ events_pagination.total }} رویداد</span></div>
+  {% if events %}
+  <ul class="resource-list timeline">{% for event in events %}
+    <li>
+      <span>{{ event.text }}</span>
+      <span class="muted"><bdi>{{ event.at.strftime('%Y-%m-%d %H:%M') }}</bdi>
+        {% if event.kind == 'ticket' %}{{ ticket_badge(event.state) }}{% elif event.state %}{{ badge(event.state) }}{% endif %}</span>
+    </li>
+  {% endfor %}</ul>
+  {{ pager(events_pagination, page_url) }}
+  {% else %}<p class="muted">رویدادی ثبت نشده است.</p>{% endif %}
+</section>
+{% endblock %}

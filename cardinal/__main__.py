@@ -152,7 +152,7 @@ def main() -> None:
         try:
             with psycopg.connect(settings.database_url) as connection:
                 if args.command == "trx-sales":
-                    print("on" if sales_state(connection, args.state, integrations_configured=sales_integrations_configured()) else "off")
+                    print("on" if sales_state(connection, args.state, integrations_configured=sales_integrations_configured(connection)) else "off")
                 elif args.command == "trx-add-plan":
                     print(add_plan(connection, args.name, args.amount_sun, args.duration_days))
                 elif args.command == "trx-add-address":

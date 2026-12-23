@@ -5,6 +5,7 @@ from .features.catalog.metadata import CatalogError
 from .features.publication.requests import (
     list_episodes, publication_status, request_publication, request_refresh, resolve_request,
 )
+from .pagination import page_url, paginate, parse_page
 
 publications = Blueprint("publications", __name__, url_prefix="/publication")
 
@@ -13,9 +14,15 @@ publications = Blueprint("publications", __name__, url_prefix="/publication")
 @permitted("publish")
 def listing():
     ready_only = request.args.get("state") == "ready"
+    page = parse_page(request.args.get("page"))
     with connect() as db:
-        episodes = list_episodes(db, ready_only)
-    return render_template("publication.html", episodes=episodes, only_ready=ready_only)
+        all_episodes = list_episodes(db, ready_only)
+    pagination = paginate(len(all_episodes), page)
+    episodes = all_episodes[pagination["offset"]:pagination["offset"] + pagination["page_size"]]
+    return render_template("publication.html", episodes=episodes, only_ready=ready_only,
+                           pagination=pagination,
+                           page_url=page_url("publications.listing",
+                                             state="ready" if ready_only else None))
 
 
 @publications.route("/<int:episode_id>", methods=("GET", "POST"))

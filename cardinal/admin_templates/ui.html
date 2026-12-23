@@ -6,6 +6,9 @@
 {% elif name == 'users' %}<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2m1-15a3 3 0 0 1 0 6m2 3a4 4 0 0 1 3 4v2"/>
 {% elif name == 'sales' %}<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/>
 {% elif name == 'payments' %}<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h3"/>
+{% elif name == 'episodes' %}<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v14m8-14v14M3 9h5m8 0h5M3 15h5m8 0h5"/>
+{% elif name == 'tickets' %}<path d="M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4z"/><path d="M9 9h6m-6 3h6m-6 3h4"/>
+{% elif name == 'wallet' %}<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 14h2"/><path d="M6 6V4h9l2 2"/>
 {% elif name == 'arrow' %}<path d="M19 12H5m6-6-6 6 6 6"/>
 {% elif name == 'plus' %}<path d="M12 5v14M5 12h14"/>
 {% elif name == 'lock' %}<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/>
@@ -39,6 +42,16 @@
 {% macro badge(value) %}
 {% set label = state_labels.get(value) %}
 {% if label %}<span class="badge {{ state_tones.get(value, 'neutral') }}">{{ label }}</span>{% else %}<span class="badge neutral" title="{{ value }}">وضعیت نامشخص</span>{% endif %}
+{% endmacro %}
+{% macro ticket_badge(value) %}
+{% set labels = {'open': 'در انتظار اپراتور', 'answered': 'پاسخ داده شده', 'closed': 'بسته'} %}
+{% set tones = {'open': 'info', 'answered': 'good', 'closed': 'neutral'} %}
+<span class="badge {{ tones.get(value, 'neutral') }}">{{ labels.get(value, 'وضعیت نامشخص') }}</span>
+{% endmacro %}
+{% macro wallet_badge(value) %}
+{% set labels = {'free': 'آزاد', 'reserved': 'رزروشده', 'sweeping': 'در حال انتقال'} %}
+{% set tones = {'free': 'good', 'reserved': 'warn', 'sweeping': 'info'} %}
+<span class="badge {{ tones.get(value, 'neutral') }}">{{ labels.get(value, 'وضعیت نامشخص') }}</span>
 {% endmacro %}
 {% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
 {% macro back(url, label) %}<a class="back" href="{{ url }}">‹ {{ label }}</a>{% endmacro %}

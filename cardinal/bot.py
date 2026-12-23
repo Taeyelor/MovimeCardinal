@@ -8,6 +8,7 @@ from .features.catalog import browse
 from .features.delivery import bot_actions as delivery
 from .features.delivery.operations import POLL_LOCK
 from .features.subscriptions import bot_actions as purchase
+from .features.support import bot_actions as support
 from .telegram import Telegram, TelegramRejected, TelegramUncertain
 
 
@@ -22,12 +23,14 @@ HELP = (
     "• برای دریافت قسمت‌ها، از کانال ویترین روی «مشاهدهٔ جزئیات و قسمت‌ها» بزنید.\n"
     "• هر حساب یک قسمت آزمایشی رایگان دارد.\n"
     "• برای اشتراک، از /plans پلن را انتخاب و با TRX پرداخت کنید.\n"
+    "• برای گزارش مشکل، از /report استفاده کنید یا در صفحهٔ هر قسمت «گزارش مشکل» را بزنید.\n"
     "• فایل‌های ارسالی پس از ۶۰ ثانیه حذف می‌شوند؛ فوراً به Saved Messages فوروارد کنید."
 )
 COMMANDS = (
     {"command": "start", "description": "شروع"},
     {"command": "plans", "description": "پلن‌های اشتراک"},
     {"command": "status", "description": "وضعیت اشتراک"},
+    {"command": "report", "description": "گزارش مشکل"},
     {"command": "help", "description": "راهنما"},
 )
 
@@ -37,6 +40,8 @@ CALLBACKS = (
     (re.compile(r"plan:([1-9][0-9]{0,17})"), purchase.start_order, True),
     (re.compile(r"trx:([1-9][0-9]{0,17})"), purchase.check_order, False),
     (re.compile(r"get:([1-9][0-9]{0,17}):(720|1080)"), delivery.send_episode, True),
+    (re.compile(r"report:([1-9][0-9]{0,17})"), support.report_prompt, False),
+    (re.compile(r"ticket:reply:([1-9][0-9]{0,17})"), support.reply_to_ticket, False),
     (re.compile(r"plans"), lambda connection, api, user_id: show_plans(connection, api, user_id), False),
     (re.compile(r"animes"), browse.list_animes, False),
 )
@@ -103,6 +108,10 @@ def dispatch(connection, api, update, bot_name):
             send(api, user_id, HELP)
         elif name == "status":
             purchase.status(connection, api, user_id)
+        elif name == "report":
+            support.report_prompt(connection, api, user_id)
+        elif name is None:
+            support.handle_text(connection, api, user_id, text)
         return
     callback = update.get("callback_query", {})
     user_id = private_user(callback.get("message", {}), callback.get("from", {}))

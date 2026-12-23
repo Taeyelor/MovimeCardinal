@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from 'ui.html' import back %}
+{% block title %}تنظیمات کیف پول · Cardinal{% endblock %}
+{% block content %}
+{{ back(url_for('wallets.listing'), 'کیف پول‌ها') }}
+<div class="page-heading"><div><p class="eyebrow">TRON / TRX</p><h1>تنظیمات کیف پول</h1><p>اتصال زنجیره، کیف مادر و انتقال خودکار را اینجا تنظیم کنید.</p></div></div>
+<section class="card form-panel">
+  <form method="post" class="fields">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>آدرس کیف مادر <input name="master_address" dir="ltr" value="{{ config.master_address or '' }}" placeholder="T..."></label>
+    <label>کلید خصوصی کیف مادر (خالی = بدون تغییر) <input name="master_private_key" type="password" dir="ltr" autocomplete="off" placeholder="{{ 'ذخیره شده' if has_key else '۶۴ رقم هگز' }}"></label>
+    <label>نشانی RPC زنجیره <input name="chain_url" dir="ltr" value="{{ config.chain_url or '' }}" placeholder="https://..."></label>
+    <label>کلید API زنجیره (اختیاری) <input name="chain_api_key" dir="ltr" value="{{ config.chain_api_key or '' }}"></label>
+    <label>هش بلوک آغازین <input name="genesis_hash" dir="ltr" value="{{ config.genesis_hash or '' }}" placeholder="64 hex"></label>
+    <label>ارتفاع شروع پایش <input name="start_height" type="number" min="0" value="{{ config.start_height if config.start_height is not none else '' }}"></label>
+    <label><input type="checkbox" name="auto_sweep" value="yes" {% if config.auto_sweep %}checked{% endif %}> انتقال خودکار موجودی کیف‌های فرزند به مادر</label>
+    <label>آستانهٔ انتقال خودکار (SUN) <input name="sweep_threshold_sun" type="number" min="0" value="{{ config.sweep_threshold_sun }}"></label>
+    <label>ذخیرهٔ کارمزد در کیف فرزند (SUN) <input name="fee_reserve_sun" type="number" min="0" value="{{ config.fee_reserve_sun }}"></label>
+    <button>ذخیرهٔ تنظیمات</button>
+  </form>
+</section>
+{% endblock %}

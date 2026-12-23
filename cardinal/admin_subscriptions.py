@@ -2,14 +2,17 @@ import re
 from uuid import UUID, uuid4
 
 import psycopg
+from psycopg.rows import dict_row
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 from itsdangerous import BadData, URLSafeTimedSerializer
 
 from .admin import change, connect, permitted
+from .features.support import tickets as support_tickets
 from .features.subscriptions.grants import DURATION_ERROR, USER_NOT_FOUND, grant_dates, parse_grant_days, record_grant
 from .features.subscriptions.providers import sales_integrations_configured
 from .features.subscriptions.trx_chain import review_transfer
-from .features.subscriptions.trx_orders import SalesNotReady, add_plan, sales_state
+from .features.subscriptions.trx_orders import SalesNotReady, add_plan, format_amount, sales_state
+from .pagination import page_url, paginate, parse_page
 
 subscriptions = Blueprint("subscriptions", __name__, url_prefix="/subscriptions")
 GRANT_CONFIRMATION_MAX_AGE = 15 * 60
@@ -27,7 +30,7 @@ def grant_confirmation_signer():
 
 
 def return_to_user(telegram_id):
-    return redirect(url_for("subscriptions.lookup", telegram_id=telegram_id), code=303)
+    return redirect(url_for("subscriptions.user", telegram_id=telegram_id), code=303)
 
 
 @subscriptions.post("/<int:telegram_id>/gift/preview")
@@ -74,30 +77,103 @@ def gift_confirm(telegram_id):
 @subscriptions.get("/")
 @permitted("subscriptions")
 def lookup():
-    query = request.args.get("telegram_id", "").strip()
-    user, orders, gifts = None, [], []
-    valid = bool(re.fullmatch("[0-9]{1,19}", query) and 0 < int(query) < 2**63)
-    if valid:
-        telegram_id = int(query)
-        with connect() as db:
-            user = db.execute("""
-                SELECT u.telegram_id,u.username,u.sub_expires_at,u.sub_expires_at>now(),
-                    (SELECT state FROM telegram_deliveries
-                     WHERE telegram_id=u.telegram_id AND is_trial AND state<>'rejected')
-                FROM users u WHERE u.telegram_id=%s
-            """, (telegram_id,)).fetchone()
-            if user:
-                orders = db.execute("""
-                    SELECT id,plan_name,amount_sun,state,created_at FROM trx_payment_orders
-                    WHERE telegram_id=%s ORDER BY id DESC
-                """, (telegram_id,)).fetchall()
-                gifts = db.execute("""
-                    SELECT o.username,g.days,g.granted_at,g.expires_at FROM subscription_grants g
-                    JOIN admin_operators o ON o.id=g.operator_id
-                    WHERE g.telegram_id=%s ORDER BY g.granted_at DESC,g.confirmation_id
-                """, (telegram_id,)).fetchall()
-    return render_template("subscriptions.html", query=query, valid=valid, user=user,
-                           orders=orders, gifts=gifts)
+    query = request.args.get("q", "").strip()
+    page = parse_page(request.args.get("page"))
+    filter_sql = "WHERE (%s='' OR u.telegram_id::text=%s OR u.username ILIKE %s)"
+    params = (query, query, f"%{query}%")
+    with connect() as db:
+        total = db.execute(f"SELECT count(*) FROM users u {filter_sql}", params).fetchone()[0]
+        pagination = paginate(total, page)
+        users = db.cursor(row_factory=dict_row).execute(f"""
+            SELECT u.telegram_id, u.username, u.sub_expires_at, u.sub_expires_at > now() AS active,
+                   (SELECT state FROM telegram_deliveries d
+                    WHERE d.telegram_id=u.telegram_id AND d.is_trial AND d.state<>'rejected'
+                    ORDER BY d.id DESC LIMIT 1) AS trial_state,
+                   (SELECT count(*) FROM trx_payment_orders o
+                    WHERE o.telegram_id=u.telegram_id) AS orders,
+                   u.created_at,
+                   greatest(u.created_at,
+                       coalesce((SELECT max(o.created_at) FROM trx_payment_orders o
+                                 WHERE o.telegram_id=u.telegram_id), u.created_at),
+                       coalesce((SELECT max(g.granted_at) FROM subscription_grants g
+                                 WHERE g.telegram_id=u.telegram_id), u.created_at)
+                   ) AS last_activity
+            FROM users u {filter_sql}
+            ORDER BY last_activity DESC, u.telegram_id DESC
+            LIMIT %s OFFSET %s
+        """, (*params, pagination["page_size"], pagination["offset"])).fetchall()
+    return render_template("subscriptions.html", query=query, users=users, pagination=pagination,
+                           page_url=page_url("subscriptions.lookup", q=query))
+
+
+def _user_events(db, telegram_id):
+    events = []
+    for order_id, plan_name, amount_sun, state, created_at in db.execute("""
+        SELECT id, plan_name, amount_sun, state, created_at FROM trx_payment_orders
+        WHERE telegram_id=%s
+    """, (telegram_id,)):
+        events.append({"at": created_at, "kind": "order",
+                       "text": f"سفارش #{order_id} — {plan_name} — {format_amount(amount_sun)} TRX",
+                       "state": state})
+    for operator, days, granted_at, expires_at in db.execute("""
+        SELECT o.username, g.days, g.granted_at, g.expires_at FROM subscription_grants g
+        JOIN admin_operators o ON o.id=g.operator_id WHERE g.telegram_id=%s
+    """, (telegram_id,)):
+        events.append({"at": granted_at, "kind": "grant",
+                       "text": f"هدیهٔ اشتراک {days} روز توسط {operator}", "state": None})
+    for tx_id, amount_sun, block_time, disposition in db.execute("""
+        SELECT t.tx_id, t.amount_sun, t.block_time, t.disposition FROM trx_transfers t
+        JOIN trx_payment_orders p ON p.id=t.order_id WHERE p.telegram_id=%s
+    """, (telegram_id,)):
+        events.append({"at": block_time, "kind": "payment",
+                       "text": f"واریز {format_amount(amount_sun)} TRX ({tx_id[:12]}…)",
+                       "state": disposition})
+    for ticket_id, status, created_at, updated_at in support_tickets.user_tickets(db, telegram_id, 50, 0):
+        events.append({"at": updated_at or created_at, "kind": "ticket",
+                       "text": f"تیکت #{ticket_id}", "state": status})
+    for action, outcome, happened_at in db.execute("""
+        SELECT action, outcome, happened_at FROM admin_audit
+        WHERE subject LIKE %s ORDER BY happened_at DESC LIMIT 100
+    """, (f"{telegram_id}:%",)):
+        events.append({"at": happened_at, "kind": "operator",
+                       "text": f"اقدام اپراتور: {action} ({outcome})", "state": None})
+    events.sort(key=lambda item: item["at"], reverse=True)
+    return events
+
+
+@subscriptions.get("/user/<int:telegram_id>")
+@permitted("subscriptions")
+def user(telegram_id):
+    if not 0 < telegram_id < 2**63:
+        abort(404)
+    page = parse_page(request.args.get("page"))
+    with connect() as db:
+        profile = db.cursor(row_factory=dict_row).execute("""
+            SELECT u.telegram_id, u.username, u.sub_expires_at, u.sub_expires_at > now() AS active,
+                   u.created_at,
+                   (SELECT state FROM telegram_deliveries d
+                    WHERE d.telegram_id=u.telegram_id AND d.is_trial AND d.state<>'rejected'
+                    ORDER BY d.id DESC LIMIT 1) AS trial_state
+            FROM users u WHERE u.telegram_id=%s
+        """, (telegram_id,)).fetchone()
+        if profile is None:
+            abort(404)
+        orders = db.cursor(row_factory=dict_row).execute("""
+            SELECT id, plan_name, amount_sun, state, created_at FROM trx_payment_orders
+            WHERE telegram_id=%s ORDER BY id DESC
+        """, (telegram_id,)).fetchall()
+        gifts = db.cursor(row_factory=dict_row).execute("""
+            SELECT o.username, g.days, g.granted_at, g.expires_at FROM subscription_grants g
+            JOIN admin_operators o ON o.id=g.operator_id
+            WHERE g.telegram_id=%s ORDER BY g.granted_at DESC, g.confirmation_id
+        """, (telegram_id,)).fetchall()
+        events = _user_events(db, telegram_id)
+    events_pagination = paginate(len(events), page)
+    events = events[events_pagination["offset"]:events_pagination["offset"] + events_pagination["page_size"]]
+    return render_template("user_detail.html", profile=profile, orders=orders, gifts=gifts,
+                           events=events, events_pagination=events_pagination,
+                           telegram_id=telegram_id,
+                           page_url=page_url("subscriptions.user", telegram_id=telegram_id))
 
 
 @subscriptions.get("/sales")
@@ -117,7 +193,7 @@ def toggle_sales():
     state = request.form.get("state")
     if state not in {"on", "off"}:
         abort(400)
-    change(f"sales_{state}", "TRX", lambda db: sales_state(db, state, integrations_configured=sales_integrations_configured()),
+    change(f"sales_{state}", "TRX", lambda db: sales_state(db, state, integrations_configured=sales_integrations_configured(db)),
            lambda error: "تنظیمات سرویس TRON یا کیف پول کامل نیست یا پایش زنجیره به‌روز نیست."
            if isinstance(error, SalesNotReady) else "وضعیت فروش تغییر نکرد.")
     return redirect(url_for("subscriptions.sales"), code=303)
@@ -153,7 +229,10 @@ def toggle_plan(plan_id):
 @subscriptions.get("/payments")
 @permitted("subscriptions")
 def payments():
+    page = parse_page(request.args.get("page"))
     with connect() as db:
+        total = db.execute("SELECT count(*) FROM trx_transfers WHERE disposition='review'").fetchone()[0]
+        pagination = paginate(total, page)
         transfers = db.execute("""
             SELECT t.tx_id,t.address,t.amount_sun,t.block_time,t.suggested_order_id,t.order_id,
                 greatest(p.amount_sun - coalesce(f.received,0),0),
@@ -165,8 +244,10 @@ def payments():
                 WHERE order_id=t.order_id AND disposition<>'settled'
             ) f ON p.id IS NOT NULL
             WHERE t.disposition='review' ORDER BY t.block_height,t.tx_id
-        """).fetchall()
-    return render_template("admin_payments.html", transfers=transfers)
+            LIMIT %s OFFSET %s
+        """, (pagination["page_size"], pagination["offset"])).fetchall()
+    return render_template("admin_payments.html", transfers=transfers, pagination=pagination,
+                           page_url=page_url("subscriptions.payments"))
 
 
 @subscriptions.post("/payments/<tx_id>")

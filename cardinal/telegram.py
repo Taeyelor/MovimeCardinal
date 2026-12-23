@@ -132,7 +132,7 @@ class Telegram:
                     and data.get("error_code") == error.code):
                 missing = (error.code == 400 and method == "deleteMessage"
                            and data.get("description") == "Bad Request: message to delete not found")
-                unchanged = (error.code == 400 and method in {"editMessageText", "editMessageMedia", "editMessageReplyMarkup"}
+                unchanged = (error.code == 400 and method in {"editMessageText", "editMessageCaption", "editMessageMedia", "editMessageReplyMarkup"}
                              and str(data.get("description", "")).startswith("Bad Request: message is not modified"))
                 raise TelegramRejected(f"Bot API rejected {method} ({error.code}).",
                                        message_missing=missing, not_modified=unchanged, code=error.code) from None

@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% from 'ui.html' import badge %}
+{% from '_pagination.html' import pager %}
 {% block title %}بررسی پرداخت · Cardinal{% endblock %}
 {% block content %}
-<div class="page-heading"><div><p class="eyebrow">پرداخت‌های TRX</p><h1>صف بررسی پرداخت</h1><p>پرداخت را به سفارش منتسب کنید یا نتیجهٔ تسویه‌ای را که خارج از پنل انجام شده ثبت کنید.</p></div><span class="badge count">{{ transfers|length }} در صف</span></div>
+<div class="page-heading"><div><p class="eyebrow">پرداخت‌های TRX</p><h1>صف بررسی پرداخت</h1><p>پرداخت را به سفارش منتسب کنید یا نتیجهٔ تسویه‌ای را که خارج از پنل انجام شده ثبت کنید.</p></div><span class="badge count">{{ pagination.total }} در صف</span></div>
 {% for tx, address, amount, time, suggestion, order, remainder, state in transfers %}
 <section class="card">
   <div class="panel-heading"><h2>واریز <bdi>{{ amount }} SUN</bdi></h2>{{ badge('unknown') }}</div>
@@ -32,4 +33,5 @@
 {% else %}
 <p class="empty">پرداختی منتظر بررسی نیست.</p>
 {% endfor %}
+{{ pager(pagination, page_url) }}
 {% endblock %}

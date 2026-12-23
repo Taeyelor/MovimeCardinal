@@ -89,8 +89,11 @@ def reserve(db, order_id, fresh=None):
         if not order or order[0] != "preparing":
             return True
         if fresh is not None:
+            fresh_address = validate_address(fresh)
             db.execute("INSERT INTO trx_addresses(address) VALUES (%s) ON CONFLICT DO NOTHING",
-                       (validate_address(fresh),))
+                       (fresh_address,))
+            db.execute("INSERT INTO trx_wallets(address, role) VALUES (%s, 'child') "
+                       "ON CONFLICT (address) DO NOTHING", (fresh_address,))
         candidate = db.execute("""
             SELECT address, EXISTS(SELECT 1 FROM trx_allocations a WHERE a.address=p.address) AS reused
             FROM trx_addresses p
