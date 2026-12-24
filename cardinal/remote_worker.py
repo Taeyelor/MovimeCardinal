@@ -18,7 +18,7 @@ import psycopg
 
 from .features.catalog.availability import active_episode
 from .features.localization import render_settings
-from .features.localization.render import PROFILES, RenderError, validate
+from .features.localization.render import PROFILES, RenderError, cleanup_source, validate
 from .jobs import Job, claim, finish, renew
 
 
@@ -336,6 +336,7 @@ class Handler(BaseHTTPRequestHandler):
                         """, (episode_id, height, str(path)))
                     connection.execute("UPDATE episodes SET render_status='review' WHERE id=%s",
                                        (episode_id,))
+                    cleanup_source(connection, episode_id)
                 finish(connection, job)
         return self.respond(200, {"ok": True, "status": "review"})
 

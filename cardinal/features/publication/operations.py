@@ -10,6 +10,7 @@ from ..catalog.availability import active_title_sql
 from ..catalog.entries import (CAPTION_LIMIT, MESSAGE_LIMIT, channel_post_text, display_title,
                       get_catalog, require_publication_links)
 from ..catalog.covers import PLACEHOLDER, cover_path
+from ..localization.render import cleanup_source
 from ...telegram import Telegram, TelegramRejected, TelegramUncertain
 
 
@@ -271,3 +272,4 @@ def _publish(settings, episode_id, *, keep_local, api=None):
             UPDATE episodes SET published_at = now() WHERE id = %s AND published_at IS NULL
         """, (episode_id,))
         remove_local_renditions(renditions)
+        cleanup_source(connection, episode_id)

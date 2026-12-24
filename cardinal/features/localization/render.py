@@ -232,3 +232,5 @@ def cleanup_source(connection, episode_id):
     if directory == root or not directory.is_relative_to(root):
         return
     shutil.rmtree(directory, ignore_errors=True)
+    if directory.exists():
+        print(f"cleanup_source: could not remove {directory}", flush=True)
