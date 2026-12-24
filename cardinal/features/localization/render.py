@@ -181,6 +181,7 @@ def process(settings, episode_id, attempt=1):
             """, (episode_id, height, path))
         connection.execute("UPDATE episodes SET render_status = 'review' WHERE id = %s",
                            (episode_id,))
+        cleanup_source(connection, episode_id)
 
 
 def review(connection, episode_id, action):

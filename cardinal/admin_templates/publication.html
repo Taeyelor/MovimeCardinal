@@ -41,7 +41,6 @@
   {% if info[3] == 'ready' and not info[4] and not publication_active and not uncertain and not blockers %}
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label><input type="checkbox" name="keep_local" value="yes"> نگهداری نسخهٔ محلی بعد از انتشار</label>
     <button>ثبت درخواست انتشار در تلگرام</button>
   </form>
   {% endif %}

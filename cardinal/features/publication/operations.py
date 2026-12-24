@@ -270,5 +270,4 @@ def _publish(settings, episode_id, *, keep_local, api=None):
         connection.execute("""
             UPDATE episodes SET published_at = now() WHERE id = %s AND published_at IS NULL
         """, (episode_id,))
-        if not keep_local:
-            remove_local_renditions(renditions)
+        remove_local_renditions(renditions)
