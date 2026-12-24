@@ -88,7 +88,7 @@ def lookup():
             SELECT u.telegram_id, u.username, u.sub_expires_at, u.sub_expires_at > now() AS active,
                    (SELECT state FROM telegram_deliveries d
                     WHERE d.telegram_id=u.telegram_id AND d.is_trial AND d.state<>'rejected'
-                    ORDER BY d.id DESC LIMIT 1) AS trial_state,
+                    ORDER BY d.created_at DESC LIMIT 1) AS trial_state,
                    (SELECT count(*) FROM trx_payment_orders o
                     WHERE o.telegram_id=u.telegram_id) AS orders,
                    u.created_at,
@@ -153,7 +153,7 @@ def user(telegram_id):
                    u.created_at,
                    (SELECT state FROM telegram_deliveries d
                     WHERE d.telegram_id=u.telegram_id AND d.is_trial AND d.state<>'rejected'
-                    ORDER BY d.id DESC LIMIT 1) AS trial_state
+                    ORDER BY d.created_at DESC LIMIT 1) AS trial_state
             FROM users u WHERE u.telegram_id=%s
         """, (telegram_id,)).fetchone()
         if profile is None:
