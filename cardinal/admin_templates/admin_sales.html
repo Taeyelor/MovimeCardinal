@@ -16,7 +16,7 @@
   {% for id, name, amount, days, active in plans %}
     <form method="post" action="{{ url_for('subscriptions.toggle_plan', plan_id=id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <div class="plan-row"><p><strong>{{ name }}</strong> · <bdi>{{ amount }} SUN</bdi> · {{ days }} روز
+      <div class="plan-row"><p><strong>{{ name }}</strong> · <bdi>{{ amount }} TRX</bdi> · {{ days }} روز
       <button name="state" value="{{ 'off' if active else 'on' }}">{{ 'توقف فروش این پلن' if active else 'عرضهٔ دوباره' }}</button></p></div>
     </form>
   {% else %}<p class="empty">هنوز پلنی ثبت نشده است.</p>{% endfor %}
@@ -26,7 +26,7 @@
   <form method="post" class="fields" action="{{ url_for('subscriptions.create_plan') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label>نام <input name="name" maxlength="80" required></label>
-    <label>مبلغ به SUN <input name="amount" type="number" min="1" required></label>
+    <label>مبلغ به TRX <input name="amount" type="number" min="0.000001" step="0.000001" required></label>
     <label>مدت به روز <input name="days" type="number" min="1" max="3650" required></label>
     <button>ثبت پلن</button>
   </form>

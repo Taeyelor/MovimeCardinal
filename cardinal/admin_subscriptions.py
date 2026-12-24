@@ -11,7 +11,7 @@ from .features.support import tickets as support_tickets
 from .features.subscriptions.grants import DURATION_ERROR, USER_NOT_FOUND, grant_dates, parse_grant_days, record_grant
 from .features.subscriptions.providers import sales_integrations_configured
 from .features.subscriptions.trx_chain import review_transfer
-from .features.subscriptions.trx_orders import SalesNotReady, add_plan, format_amount, sales_state
+from .features.subscriptions.trx_orders import SalesNotReady, add_plan, format_amount, parse_amount, sales_state
 from .pagination import page_url, paginate, parse_page
 
 subscriptions = Blueprint("subscriptions", __name__, url_prefix="/subscriptions")
@@ -181,9 +181,11 @@ def user(telegram_id):
 def sales():
     with connect() as db:
         enabled = sales_state(db)
-        plans = db.execute("""
+        rows = db.execute("""
             SELECT id,name,amount_sun,duration_days,enabled FROM trx_plans ORDER BY id
         """).fetchall()
+        plans = [(plan_id, name, format_amount(amount_sun), duration_days, active)
+                 for plan_id, name, amount_sun, duration_days, active in rows]
     return render_template("admin_sales.html", enabled=enabled, plans=plans)
 
 
@@ -204,7 +206,7 @@ def toggle_sales():
 def create_plan():
     def save(db):
         return add_plan(db, request.form.get("name", "").strip(),
-                        int(request.form.get("amount", "")), int(request.form.get("days", "")))
+                        parse_amount(request.form.get("amount", "")), int(request.form.get("days", "")))
 
     change("plan_create", None, save)
     return redirect(url_for("subscriptions.sales"), code=303)

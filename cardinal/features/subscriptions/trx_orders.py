@@ -1,5 +1,6 @@
 import hashlib
 from datetime import timedelta
+from decimal import Decimal, InvalidOperation
 
 from psycopg.rows import dict_row
 
@@ -24,6 +25,19 @@ def validate_address(address):
 def format_amount(amount):
     whole, remainder = divmod(int(amount), 1_000_000)
     return f"{whole}.{remainder:06d}".rstrip("0").rstrip(".") if remainder else str(whole)
+
+
+def parse_amount(raw):
+    try:
+        value = Decimal(str(raw).strip())
+    except (InvalidOperation, ValueError):
+        raise ValueError("مبلغ TRX نامعتبر است.") from None
+    if value <= 0:
+        raise ValueError("مبلغ TRX باید مثبت باشد.")
+    sun = value * 1_000_000
+    if sun != sun.to_integral_value():
+        raise ValueError("مبلغ حداکثر ۶ رقم اعشار دارد.")
+    return int(sun)
 
 
 def add_plan(db, name, amount_sun, duration_days):
