@@ -30,7 +30,12 @@
           {% endif %}
         {% else %}{{ badge('failed' if episode.intake_failed or episode.download_failed else episode.render_status) }}{% endif %}
       </td>
-      <td><a href="{{ url_for('content.episode', episode_id=episode.id) }}">{{ 'بازبینی' if episode.render_status == 'review' else 'جزئیات' }} <span class="sr-only">{{ episode.title_fa or episode.title_en }}، قسمت {{ episode.episode_num }}</span></a></td>
+      <td><a href="{{ url_for('content.episode', episode_id=episode.id) }}">{{ 'بازبینی' if episode.render_status == 'review' else 'جزئیات' }} <span class="sr-only">{{ episode.title_fa or episode.title_en }}، قسمت {{ episode.episode_num }}</span></a>
+        {% if episode.job_status == 'failed' or episode.intake_failed or episode.download_failed %}
+        <form method="post" action="{{ url_for('content.retry_episode_job', episode_id=episode.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="secondary">تلاش مجدد</button>
+        </form>{% endif %}</td>
     </tr>
   {% endfor %}</tbody></table></div>
   {{ pager(pagination, page_url) }}

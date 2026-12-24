@@ -18,6 +18,7 @@ from .features.catalog.taxonomy import (
 from .features.catalog.translation import translate_text
 from .features.localization.intake import register
 from .features.localization.render import review
+from .features.localization.retry import retry_episode
 from .features.localization import render_settings
 from .features.ingestion import onboarding
 from .pagination import page_url, paginate, parse_page
@@ -460,6 +461,18 @@ def review_episode(episode_id):
         flash({"approve": "هر دو کیفیت تأیید شدند.", "reject": "رد خروجی ثبت شد.",
                "redo": "درخواست رندر دوباره ثبت شد."}[action], "success")
     return redirect(url_for("content.episode", episode_id=episode_id), code=303)
+
+
+@content.post("/episode/<int:episode_id>/retry")
+@permitted("content")
+def retry_episode_job(episode_id):
+    def submit(db):
+        return retry_episode(db, episode_id)
+
+    if change("episode_retry", episode_id, submit,
+              lambda error: str(error) if isinstance(error, ValueError) else "تلاش مجدد ثبت نشد."):
+        flash("قسمت دوباره در صف قرار گرفت.", "success")
+    return redirect(request.referrer or url_for("content.episode", episode_id=episode_id), code=303)
 
 
 @content.get("/episode/<int:episode_id>/video/<int:height>")

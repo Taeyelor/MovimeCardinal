@@ -26,7 +26,11 @@
       {% if error and not done %}<small class="muted">{{ 'خطای تلاش قبلی:' if job_status in ('running', 'pending') else 'علت خطا:' }}
         {% if error == 'TimeoutExpired' %}یکی از مراحل رندر از زمان مجاز بیشتر طول کشید.
         {% elif error == 'RenderError' %}رندر ناموفق بود؛ جزئیات این خطای قدیمی ثبت نشده است.
-        {% else %}{{ error }}{% endif %}</small>{% endif %}</li>
+        {% else %}{{ error }}{% endif %}</small>{% endif %}
+      {% if job_status == 'failed' or (kind == 'intake' and info[6]) or (kind == 'download' and info[9]) %}
+      <form method="post" action="{{ url_for('content.retry_episode_job', episode_id=episode_id) }}">
+        {{ csrf() }}<button class="secondary">تلاش مجدد</button>
+      </form>{% endif %}</li>
   {% endfor %}
   </ol>
   {% if info[2] == 'ready' and 'publish' in g.permissions %}<a class="button" href="{{ url_for('publications.episode', episode_id=episode_id) }}">مدیریت انتشار</a>{% endif %}

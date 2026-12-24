@@ -1,9 +1,12 @@
 import json
+import time
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener
 
 from ...telegram import NoRedirect
 from .trx_chain import HASH, read_block
+
+MIN_CALL_INTERVAL = 0.5
 
 
 def sales_integrations_configured(db):
@@ -27,12 +30,17 @@ class TronChain:
         self.genesis_hash = genesis_hash
         self.api_key = api_key
         self.opener = build_opener(NoRedirect())
+        self._last_call = 0.0
 
     def call(self, method, payload):
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["TRON-PRO-API-KEY"] = self.api_key
         request = Request(f"{self.base}/walletsolidity/{method}", json.dumps(payload).encode(), headers)
+        wait = MIN_CALL_INTERVAL - (time.monotonic() - self._last_call)
+        if wait > 0:
+            time.sleep(wait)
+        self._last_call = time.monotonic()
         with self.opener.open(request, timeout=12) as response:
             return json.load(response)
 
