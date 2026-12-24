@@ -1,5 +1,6 @@
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 from threading import Thread
@@ -56,19 +57,53 @@ def incomplete(directory):
     return any(Path(directory).rglob("*.aria2"))
 
 
-def run_aria2(source, directory, callback=None):
-    callback = callback or (lambda percent: None)
+CONTROL_ERRORS = (
+    "Failed to read from the segment file",
+    "Failed to load control file",
+    "Unsupported ctrl file version",
+)
+
+
+def clean_controls(directory, corrupt_only=True):
+    """Remove aria2 control files that block every retry.
+
+    A control file left behind by an interrupted write (for example when the
+    disk filled up) can be empty or unreadable. aria2 then aborts with
+    "Failed to read from the segment file" before touching the network, so the
+    download never recovers. Drop the control file together with the partial
+    data it belongs to so the next run starts cleanly.
+    """
+    removed = False
+    for control in Path(directory).glob("*.aria2"):
+        if corrupt_only and control.stat().st_size > 0:
+            continue
+        data = control.with_suffix("")
+        control.unlink(missing_ok=True)
+        if data.is_dir():
+            shutil.rmtree(data, ignore_errors=True)
+        else:
+            data.unlink(missing_ok=True)
+        removed = True
+    return removed
+
+
+def run_aria2_once(source, directory, callback):
     try:
         process = subprocess.Popen(aria2_args(source, directory), stdout=subprocess.PIPE,
                                    stderr=subprocess.STDOUT, text=True, bufsize=1)
     except FileNotFoundError:
         raise DownloadError("aria2c در دسترس نیست.") from None
+    output = []
 
     def read_progress():
         last = None
         for line in process.stdout:
+            output.append(line.rstrip())
+            del output[:-20]
             match = re.search(r"\((\d{1,3})%\)", line)
-            if match and (percent := min(100, int(match.group(1)))) != last:
+            # aria2 reports 100% for the magnet metadata step; keep the bar
+            # below 100 until the download itself finishes.
+            if match and (percent := min(99, int(match.group(1)))) != last:
                 callback(percent)
                 last = percent
 
@@ -82,8 +117,19 @@ def run_aria2(source, directory, callback=None):
         reader.join()
         raise DownloadError("دانلود در زمان مجاز کامل نشد.") from None
     reader.join()
+    return code, "\n".join(output)
+
+
+def run_aria2(source, directory, callback=None):
+    callback = callback or (lambda percent: None)
+    clean_controls(directory)
+    code, output = run_aria2_once(source, directory, callback)
+    if (code != 0 or incomplete(directory)) and any(
+            marker in output for marker in CONTROL_ERRORS) and clean_controls(directory, corrupt_only=False):
+        code, output = run_aria2_once(source, directory, callback)
     if code != 0 or incomplete(directory):
-        raise DownloadError("دانلود تورنت کامل نشد.")
+        detail = " | ".join(line.strip() for line in output.splitlines()[-4:] if line.strip())
+        raise DownloadError("دانلود تورنت کامل نشد." + (f" ({detail[:300]})" if detail else ""))
     video = find_video(directory)
     if video is None:
         raise DownloadError("فایل ویدیویی در خروجی دانلود پیدا نشد.")
