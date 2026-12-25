@@ -1,6 +1,6 @@
 import json
 import time
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, build_opener
 
 from ...telegram import NoRedirect
@@ -32,11 +32,12 @@ class TronChain:
         self.opener = build_opener(NoRedirect())
         self._last_call = 0.0
 
-    def call(self, method, payload):
+    def _open(self, request):
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["TRON-PRO-API-KEY"] = self.api_key
-        request = Request(f"{self.base}/walletsolidity/{method}", json.dumps(payload).encode(), headers)
+        for name, value in headers.items():
+            request.add_header(name, value)
         wait = MIN_CALL_INTERVAL - (time.monotonic() - self._last_call)
         if wait > 0:
             time.sleep(wait)
@@ -44,8 +45,23 @@ class TronChain:
         with self.opener.open(request, timeout=12) as response:
             return json.load(response)
 
+    def call(self, method, payload):
+        request = Request(f"{self.base}/walletsolidity/{method}", json.dumps(payload).encode())
+        return self._open(request)
+
     def tip(self):
-        return read_block(self.call("getnowblock", {}))[0]
+        return self.head()[0]
+
+    def head(self):
+        return read_block(self.call("getnowblock", {}))
+
+    def account_transactions(self, address, min_timestamp, fingerprint=None):
+        query = {"only_confirmed": "true", "limit": "200", "order_by": "block_timestamp,asc",
+                 "min_timestamp": str(min_timestamp)}
+        if fingerprint:
+            query["fingerprint"] = fingerprint
+        path = f"{self.base}/v1/accounts/{address}/transactions?{urlencode(query)}"
+        return self._open(Request(path))
 
     def block(self, height):
         block = self.call("getblockbynum", {"num": height})

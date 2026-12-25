@@ -1,6 +1,7 @@
 import hashlib
 import logging
 import re
+import time
 from datetime import datetime, timezone
 
 import psycopg
@@ -13,6 +14,8 @@ from .trx_orders import BASE58
 LOG = logging.getLogger(__name__)
 CHAIN_LOCK = 670284153
 HASH = re.compile("[0-9a-f]{64}")
+TIP_POLL_SECONDS = 30
+CATCH_UP_BLOCKS = 120
 
 
 def encode_address(hex_address):
@@ -192,11 +195,53 @@ def review_transfer(db, tx_id, evidence, *, order_id=None, settlement=None):
             notified(db, order_id, tx_id)
 
 
-def scan(db, chain, start_height, batch_size=30):
+def history_transfer(transaction, address):
+    contracts = transaction.get("raw_data", {}).get("contract", [])
+    if len(contracts) != 1 or contracts[0].get("type") != "TransferContract":
+        return None
+    result = transaction.get("ret") or []
+    if len(result) != 1 or result[0].get("contractRet") != "SUCCESS":
+        return None
+    values = contracts[0].get("parameter", {}).get("value", {})
+    target = values.get("to_address")
+    if not isinstance(target, str) or encode_address(target) != address:
+        return None
+    amount, tx_id = values.get("amount"), transaction.get("txID")
+    number, stamp = transaction.get("blockNumber"), transaction.get("block_timestamp")
+    if (type(amount) is not int or not 0 < amount < 2**63 or not HASH.fullmatch(tx_id or "")
+            or type(number) is not int or number < 0 or type(stamp) is not int or stamp < 0):
+        raise ValueError("Invalid TRON account transaction.")
+    return number, datetime.fromtimestamp(stamp / 1000, timezone.utc), tx_id, amount
+
+
+def catch_up(db, chain, cursor_time, head):
+    number, digest, when = head
+    since = int(cursor_time.timestamp() * 1000)
+    for (address,) in db.execute("SELECT address FROM trx_addresses ORDER BY address").fetchall():
+        fingerprint = None
+        for _ in range(100):
+            page = chain.account_transactions(address, since, fingerprint)
+            rows = page.get("data") if isinstance(page, dict) else None
+            if not isinstance(rows, list):
+                raise ValueError("TRON account history is unreadable.")
+            for transaction in rows:
+                transfer = history_transfer(transaction, address)
+                if transfer is not None:
+                    block_height, block_time, tx_id, amount = transfer
+                    record_transfer(db, block_height, block_time, tx_id, address, amount)
+            meta = page.get("meta") if isinstance(page.get("meta"), dict) else {}
+            fingerprint = meta.get("fingerprint")
+            if not fingerprint or not rows:
+                break
+    db.execute("UPDATE trx_chain_cursor SET block_height=%s,block_hash=%s,block_time=%s",
+               (number, digest, when))
+
+
+def scan(db, chain, start_height, batch_size=30, head=None):
     if not db.execute("SELECT pg_try_advisory_lock(%s)", (CHAIN_LOCK,)).fetchone()[0]:
         return
     try:
-        cursor = db.execute("SELECT block_height FROM trx_chain_cursor").fetchone()
+        cursor = db.execute("SELECT block_height, block_time FROM trx_chain_cursor").fetchone()
         if cursor is None:
             _, digest, when = read_block(chain.block(start_height))
             earliest = db.execute("SELECT min(allocated_at) FROM trx_allocations").fetchone()[0]
@@ -204,13 +249,19 @@ def scan(db, chain, start_height, batch_size=30):
                 raise ValueError("Start height must precede the first allocation.")
             db.execute("INSERT INTO trx_chain_cursor (block_height,block_hash,block_time) VALUES (%s,%s,%s)",
                        (start_height, digest, when))
-            cursor = (start_height,)
-        tip = chain.tip()
+            cursor = (start_height, when)
+        if head is None:
+            head = chain.head()
+        tip = head[0]
         if tip < cursor[0]:
             raise ValueError("TRON finalized node is behind the saved cursor.")
         cutoff = db.execute("SELECT clock_timestamp()").fetchone()[0]
-        for number in range(cursor[0] + 1, min(tip, cursor[0] + batch_size) + 1):
-            apply_block(db, chain.block(number))
+        if tip - cursor[0] > CATCH_UP_BLOCKS:
+            catch_up(db, chain, cursor[1], head)
+            cursor = (tip, head[2])
+        else:
+            for number in range(cursor[0] + 1, min(tip, cursor[0] + batch_size) + 1):
+                apply_block(db, chain.block(number))
         release_addresses(db)
         if tip - cursor[0] <= batch_size:
             db.execute("DELETE FROM trx_checks WHERE requested_at<=%s", (cutoff,))
@@ -220,6 +271,8 @@ def scan(db, chain, start_height, batch_size=30):
 
 def run(settings, stopped, chain, start_height):
     network_checked = False
+    head = None
+    head_at = 0.0
     while not stopped.is_set():
         interval = 3
         try:
@@ -227,10 +280,15 @@ def run(settings, stopped, chain, start_height):
                 chain.check_network()
                 network_checked = True
             with psycopg.connect(settings.database_url, autocommit=True) as db:
-                scan(db, chain, start_height)
                 pending = db.execute("SELECT EXISTS(SELECT 1 FROM trx_checks)").fetchone()[0]
+                now = time.monotonic()
+                if head is None or pending or now - head_at >= TIP_POLL_SECONDS:
+                    head = chain.head()
+                    head_at = now
+                scan(db, chain, start_height, head=head)
                 interval = 1 if pending else 3
         except Exception as error:
             LOG.warning("TRON scan paused (%s); the cursor is retained.", type(error).__name__)
+            head = None
             interval = 8
         stopped.wait(interval)
