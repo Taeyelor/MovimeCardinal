@@ -25,6 +25,7 @@
   'unknown': 'نیاز به بررسی', 'not_sent': 'ارسال نشده',
   'preparing': 'در حال آماده‌سازی', 'open': 'منتظر پرداخت',
   'expired': 'منقضی', 'paid': 'پرداخت شد',
+  'credited': 'تأیید شد', 'settled': 'تسویه شد',
   'active': 'فعال', 'inactive': 'غیرفعال'
 } %}
 {% set state_tones = {
@@ -36,6 +37,7 @@
   'unknown': 'warn', 'not_sent': 'neutral',
   'preparing': 'info', 'open': 'info',
   'expired': 'neutral', 'paid': 'good',
+  'credited': 'good', 'settled': 'good',
   'active': 'good', 'inactive': 'neutral'
 } %}
 {% macro state_label(value) %}{{ state_labels.get(value, 'وضعیت نامشخص') }}{% endmacro %}

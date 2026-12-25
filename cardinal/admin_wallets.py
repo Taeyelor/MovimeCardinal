@@ -24,6 +24,10 @@ def listing():
         total = wallet_ops.wallet_count(db)
         pagination = paginate(total, page)
         rows = wallet_ops.wallet_rows(db, pagination["page_size"], pagination["offset"])
+        for row in rows:
+            balance = wallet_ops.refresh_balance(db, row["address"])
+            if balance is not None:
+                row["balance_sun"] = balance
         transfer_total = wallet_ops.transfer_count(db)
         transfers_pagination = paginate(transfer_total, transfer_page)
         transfers = wallet_ops.transfer_rows(db, transfers_pagination["page_size"],
