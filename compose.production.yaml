@@ -148,6 +148,7 @@ services:
     volumes:
       - ${CARDINAL_DATA_DIR}/inbox:/data/inbox:ro
       - ${CARDINAL_DATA_DIR}/media:/data/media:ro
+      - ${CARDINAL_DATA_DIR}/media/uploads:/data/media/uploads
       - ${CARDINAL_DATA_DIR}/covers:/data/covers
     healthcheck:
       test: [CMD, python, -m, cardinal.health, panel]

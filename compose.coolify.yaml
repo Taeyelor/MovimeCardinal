@@ -168,6 +168,7 @@ services:
     volumes:
       - /srv/cardinal/inbox:/data/inbox:ro
       - /srv/cardinal/media:/data/media:ro
+      - /srv/cardinal/media/uploads:/data/media/uploads
       - /srv/cardinal/covers:/data/covers
     healthcheck:
       test: [CMD, python, -m, cardinal.health, panel]
