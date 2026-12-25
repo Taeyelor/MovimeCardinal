@@ -3,23 +3,27 @@
 {% block title %}ثبت قسمت · Cardinal{% endblock %}
 {% block content %}
 {{ back(url_for('content.listing'), 'مدیریت محتوا') }}
-<div class="page-heading"><div><h1>ثبت قسمت</h1><p>ویدیو و منبع زیرنویس را انتخاب کنید تا پردازش شروع شود.</p></div></div>
+<div class="page-heading"><div><h1>ثبت قسمت</h1><p>ویدیو، لینک دانلود و منبع زیرنویس را انتخاب کنید تا پردازش شروع شود.</p></div></div>
 {% set videos = files|selectattr('1')|list %}
 {% set subtitles = files|rejectattr('1')|list %}
 <section class="card form-panel">
   {% if not animes %}<p class="notice">ابتدا <a href="{{ url_for('content.anime') }}">یک انیمه ثبت کنید</a>.</p>{% endif %}
-  {% if not videos %}<p class="notice">فایل ویدیویی در پوشهٔ ورودی نیست. فایل را در پوشهٔ ورودی قرار دهید یا برای انیمهٔ بدون RSS لینک magnet وارد کنید.</p>{% endif %}
-  <form class="fields" method="post">
+  {% if not videos %}<p class="notice">فایل ویدیویی در پوشهٔ ورودی نیست. فایل را در پوشهٔ ورودی قرار دهید یا لینک magnet یا لینک مستقیم وارد کنید.</p>{% endif %}
+  <form class="fields" method="post" enctype="multipart/form-data">
     {{ csrf() }}
     <div class="columns">
       <label>انیمه <select name="anime" required><option value="">انتخاب انیمه</option>{% for id, title in animes %}<option value="{{ id }}" {% if values.get('anime') == id|string %}selected{% endif %}>{{ title }}</option>{% endfor %}</select></label>
       <label>شمارهٔ قسمت <input type="number" name="number" min="1" required value="{{ values.get('number', '') }}" inputmode="numeric"></label>
     </div>
     <label>لینک magnet (برای انیمهٔ بدون RSS) <input name="magnet" dir="ltr" value="{{ values.get('magnet', '') }}" placeholder="magnet:?xt=urn:btih:..." aria-describedby="magnet-hint"></label>
-    <small id="magnet-hint" class="muted">اگر لینک magnet وارد کنید، فایل ویدیوی زیر لازم نیست و دانلود خودکار آغاز می‌شود.</small>
+    <small id="magnet-hint" class="muted">اگر لینک magnet یا لینک مستقیم وارد کنید، فایل ویدیوی زیر لازم نیست و دانلود خودکار آغاز می‌شود.</small>
+    <label>لینک مستقیم دانلود <input name="direct" dir="ltr" value="{{ values.get('direct', '') }}" placeholder="https://..." aria-describedby="direct-hint"></label>
+    <small id="direct-hint" class="muted">نشانی HTTP یا HTTPS فایل ویدیو؛ فقط یکی از لینک magnet یا لینک مستقیم را وارد کنید.</small>
     <label>یا فایل ویدیو <select name="video"><option value="">انتخاب ویدیو</option>{% for name, is_video in videos %}<option value="{{ name }}" {% if values.get('video') == name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
     <fieldset class="fields"><legend>منبع زیرنویس</legend>
-      <label>فایل جدا <select name="subtitle"><option value="">استفاده از زیرنویس داخل ویدیو</option>{% for name, is_video in subtitles %}<option value="{{ name }}" {% if values.get('subtitle') == name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+      <label>آپلود فایل زیرنویس از سیستم <input type="file" name="subtitle_file" accept=".ass,.srt" aria-describedby="upload-hint"></label>
+      <small id="upload-hint" class="muted">فقط ASS یا SRT، حداکثر {{ upload_limit_mb }} مگابایت. فقط یکی از سه منبع زیرنویس را انتخاب کنید.</small>
+      <label>فایل جدا از پوشهٔ ورودی <select name="subtitle"><option value="">استفاده از زیرنویس داخل ویدیو</option>{% for name, is_video in subtitles %}<option value="{{ name }}" {% if values.get('subtitle') == name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
       <details {% if values.get('stream') %}open{% endif %}><summary>انتخاب مسیر زیرنویس داخل ویدیو</summary>
         <label>شمارهٔ مسیر (اختیاری) <input type="number" name="stream" min="0" value="{{ values.get('stream', '') }}" aria-describedby="stream-hint"></label>
         <small id="stream-hint" class="muted">فقط اگر فایل جدا انتخاب نکرده‌اید. با خالی گذاشتن این فیلد، اولین مسیر سازگار انتخاب می‌شود.</small>

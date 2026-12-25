@@ -1,6 +1,7 @@
 import json
 import subprocess
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import psycopg
 
@@ -12,54 +13,76 @@ class IntakeError(ValueError):
     pass
 
 
+def direct_link(url):
+    url = url.strip()
+    parts = urlsplit(url)
+    if parts.scheme not in {"http", "https"} or not parts.netloc:
+        raise IntakeError("لینک مستقیم باید نشانی HTTP یا HTTPS معتبر باشد.")
+    return url
+
+
 def register(connection, anime_id, episode_num, source=None, subtitle=None, subtitle_index=None,
-             *, magnet=None):
+             *, magnet=None, direct_url=None):
     if episode_num < 1 or (subtitle and subtitle_index is not None):
-        raise IntakeError("Use a positive episode number and choose one subtitle source.")
+        raise IntakeError("شمارهٔ قسمت باید مثبت باشد و فقط یک منبع زیرنویس انتخاب شود.")
     if subtitle_index is not None and subtitle_index < 0:
-        raise IntakeError("Subtitle stream index must be nonnegative.")
+        raise IntakeError("شمارهٔ مسیر زیرنویس نمی‌تواند منفی باشد.")
     if not active_anime(connection, anime_id):
-        raise IntakeError("Anime is not registered.")
-    if magnet is not None:
-        if source is not None:
-            raise IntakeError("Choose either a video file or a magnet link.")
-        return _register_magnet(connection, anime_id, episode_num, magnet)
+        raise IntakeError("انیمه ثبت نشده است.")
+    downloads = [(origin, value) for origin, value in
+                 (("torrent", magnet), ("direct", direct_url)) if value is not None]
+    if len(downloads) > 1 or (downloads and source is not None):
+        raise IntakeError("فقط یکی از فایل ویدیو، لینک magnet یا لینک مستقیم را وارد کنید.")
+    subtitle_path = str(Path(subtitle).resolve()) if subtitle else None
+    if subtitle_path and Path(subtitle_path).suffix.lower() not in {".ass", ".srt"}:
+        raise IntakeError("فایل زیرنویس باید ASS یا SRT باشد.")
+    if downloads:
+        origin, value = downloads[0]
+        if origin == "torrent":
+            value = value.strip()
+            if not value.startswith("magnet:"):
+                raise IntakeError("لینک magnet باید با magnet: شروع شود.")
+        else:
+            value = direct_link(value)
+        return _register_download(connection, anime_id, episode_num, origin, value, subtitle_path)
     if source is None:
-        raise IntakeError("Video file not found.")
+        raise IntakeError("فایل ویدیو پیدا نشد.")
     source = Path(source).resolve()
     if not source.is_file():
-        raise IntakeError("Video file not found.")
-    subtitle = Path(subtitle).resolve() if subtitle else None
-    if subtitle and subtitle.suffix.lower() not in {".ass", ".srt"}:
-        raise IntakeError("Subtitle file must use ASS or SRT.")
+        raise IntakeError("فایل ویدیو پیدا نشد.")
     connection.execute("""
         INSERT INTO episodes (anime_id, episode_num, source_path, subtitle_path, subtitle_index)
         VALUES (%s, %s, %s, %s, %s)
         ON CONFLICT (anime_id, episode_num) DO NOTHING
-    """, (anime_id, episode_num, str(source), str(subtitle) if subtitle else None, subtitle_index))
-    episode_id = connection.execute("""
-        SELECT id FROM episodes WHERE anime_id = %s AND episode_num = %s
-    """, (anime_id, episode_num)).fetchone()[0]
+    """, (anime_id, episode_num, str(source), subtitle_path, subtitle_index))
+    episode_id, existing_subtitle = connection.execute("""
+        SELECT id, subtitle_path FROM episodes WHERE anime_id = %s AND episode_num = %s
+    """, (anime_id, episode_num)).fetchone()
+    _attach_subtitle(connection, episode_id, subtitle_path, existing_subtitle)
     enqueue(connection, f"intake:{episode_id}", "media", "intake", {"episode_id": episode_id})
     return episode_id
 
 
-def _register_magnet(connection, anime_id, episode_num, magnet):
-    magnet = magnet.strip()
-    if not magnet.startswith("magnet:"):
-        raise IntakeError("Magnet link must start with magnet:.")
+def _attach_subtitle(connection, episode_id, subtitle_path, existing_subtitle):
+    if subtitle_path and existing_subtitle is None:
+        connection.execute("UPDATE episodes SET subtitle_path = %s WHERE id = %s",
+                           (subtitle_path, episode_id))
+
+
+def _register_download(connection, anime_id, episode_num, origin, source, subtitle_path):
     connection.execute("""
-        INSERT INTO episodes (anime_id, episode_num, source_origin, download_state)
-        VALUES (%s, %s, 'torrent', 'pending')
+        INSERT INTO episodes (anime_id, episode_num, source_origin, download_state, subtitle_path)
+        VALUES (%s, %s, %s, 'pending', %s)
         ON CONFLICT (anime_id, episode_num) DO NOTHING
-    """, (anime_id, episode_num))
-    episode_id, origin, state = connection.execute("""
-        SELECT id, source_origin, download_state FROM episodes
+    """, (anime_id, episode_num, origin, subtitle_path))
+    episode_id, existing_origin, state, existing_subtitle = connection.execute("""
+        SELECT id, source_origin, download_state, subtitle_path FROM episodes
         WHERE anime_id = %s AND episode_num = %s
     """, (anime_id, episode_num)).fetchone()
-    if origin == "torrent" and state != "ready":
+    _attach_subtitle(connection, episode_id, subtitle_path, existing_subtitle)
+    if existing_origin == origin and state != "ready":
         enqueue(connection, f"download:{episode_id}", "media", "download",
-                {"episode_id": episode_id, "source": magnet})
+                {"episode_id": episode_id, "source": source})
     return episode_id
 
 

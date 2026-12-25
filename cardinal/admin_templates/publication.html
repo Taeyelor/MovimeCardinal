@@ -65,9 +65,32 @@
 {% else %}
   <div class="panel-heading"><h2>صف انتشار</h2><span class="muted">{{ pagination.total }} قسمت</span></div>
   <nav class="filter" aria-label="فیلتر انتشار"><a href="{{ url_for('publications.listing') }}" {% if not only_ready %}aria-current="true"{% endif %}>همه</a><a href="{{ url_for('publications.listing', state='ready') }}" {% if only_ready %}aria-current="true"{% endif %}>آمادهٔ انتشار</a></nav>
-  <ul class="resource-list">{% for id, title, number, published in episodes %}
-    <li><a href="{{ url_for('publications.episode', episode_id=id) }}">{{ title }} — قسمت {{ number }}{{ badge('published' if published else 'ready') }}</a></li>
-  {% else %}<li class="empty">قسمت تأییدشده‌ای برای نمایش وجود ندارد.</li>{% endfor %}</ul>
+  <form method="post" action="{{ url_for('publications.bulk_preview') }}" data-bulk-form>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="state" value="{{ 'ready' if only_ready else '' }}">
+    <input type="hidden" name="page" value="{{ pagination.page }}">
+    {% if episodes %}
+    <div class="bulk-bar">
+      <label class="bulk-select-all"><input type="checkbox" data-bulk-select-all{% if selectable_count == 0 %} disabled{% endif %}> انتخاب همهٔ موارد واجد شرایط</label>
+      <span class="muted" data-bulk-count>0 مورد انتخاب شده</span>
+      <button class="bulk-action" type="submit" data-bulk-action{% if selectable_count == 0 %} disabled{% endif %}>ثبت درخواست انتشار گروهی</button>
+    </div>
+    {% endif %}
+    <ul class="resource-list">{% for episode in episodes %}
+      <li class="bulk-row">
+        <span class="bulk-check">
+          {% if episode.published_at %}<span class="bulk-spacer" aria-hidden="true"></span>
+          {% elif episode.eligible %}<input type="checkbox" name="episode_id" value="{{ episode.id }}" data-bulk-checkbox id="bulk-episode-{{ episode.id }}" aria-label="انتخاب {{ episode.title_en }} — قسمت {{ episode.episode_num }}">
+          {% else %}<input type="checkbox" disabled aria-label="غیرقابل انتخاب: {{ episode.title_en }} — قسمت {{ episode.episode_num }}" aria-describedby="bulk-reason-{{ episode.id }}" title="{{ episode.reason }}">
+          {% endif %}
+        </span>
+        <span class="bulk-main">
+          <a href="{{ url_for('publications.episode', episode_id=episode.id) }}">{{ episode.title_en }} — قسمت {{ episode.episode_num }}{{ badge('published' if episode.published_at else 'ready') }}</a>
+          {% if episode.reason and not episode.eligible %}<small class="muted bulk-reason" id="bulk-reason-{{ episode.id }}">{{ episode.reason }}</small>{% endif %}
+        </span>
+      </li>
+    {% else %}<li class="empty">قسمت تأییدشده‌ای برای نمایش وجود ندارد.</li>{% endfor %}</ul>
+  </form>
   {{ pager(pagination, page_url) }}
 {% endif %}
 </section>

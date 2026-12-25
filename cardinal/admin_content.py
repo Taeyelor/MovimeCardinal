@@ -1,6 +1,7 @@
 import json
 from os import environ
 from pathlib import Path
+from uuid import uuid4
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, send_file, url_for
 from psycopg.rows import dict_row
@@ -16,7 +17,8 @@ from .features.catalog.taxonomy import (
     move_code, rename_code,
 )
 from .features.catalog.translation import translate_text
-from .features.localization.intake import register
+from .features.ingestion.paths import media_root
+from .features.localization.intake import IntakeError, register
 from .features.localization.render import review
 from .features.localization.retry import retry_episode
 from .features.localization import render_settings
@@ -26,6 +28,35 @@ from .pagination import page_url, paginate, parse_page
 content = Blueprint("content", __name__, url_prefix="/content")
 VIDEO_SUFFIXES = {".mkv", ".mp4", ".mov", ".webm", ".m4v"}
 SUBTITLE_SUFFIXES = {".ass", ".srt"}
+SUBTITLE_UPLOAD_OVERHEAD = 256 * 1024
+
+
+def subtitle_upload_limit():
+    return int(environ.get("CARDINAL_SUBTITLE_UPLOAD_LIMIT", 5 * 1024 * 1024))
+
+
+def subtitle_upload_root():
+    return media_root() / "uploads" / "subtitles"
+
+
+def store_subtitle(upload):
+    suffix = Path(upload.filename or "").suffix.lower()
+    if suffix not in SUBTITLE_SUFFIXES:
+        raise IntakeError("فایل زیرنویس باید ASS یا SRT باشد.")
+    limit = subtitle_upload_limit()
+    data = upload.stream.read(limit + 1)
+    if not data:
+        raise IntakeError("فایل زیرنویس خالی است.")
+    if len(data) > limit:
+        raise IntakeError("حجم فایل زیرنویس بیش از حد مجاز است.")
+    try:
+        root = subtitle_upload_root()
+        root.mkdir(parents=True, exist_ok=True)
+        path = root / f"{uuid4().hex}{suffix}"
+        path.write_bytes(data)
+    except OSError:
+        raise IntakeError("ذخیرهٔ زیرنویس انجام نشد؛ دسترسی پوشهٔ رسانه را بررسی کنید.") from None
+    return path
 
 
 def input_root():
@@ -355,22 +386,37 @@ def anime_cover(anime_id):
 def intake():
     if request.method == "GET":
         return intake_form()
+    request.max_content_length = subtitle_upload_limit() + SUBTITLE_UPLOAD_OVERHEAD
+    uploaded = None
 
     def submit(db):
+        nonlocal uploaded
         anime_id = int(request.form.get("anime", ""))
         number = int(request.form.get("number", ""))
         magnet = request.form.get("magnet", "").strip()
-        if magnet:
-            return register(db, anime_id, number, magnet=magnet)
-        video = selected_file(request.form.get("video", ""), VIDEO_SUFFIXES)
+        direct = request.form.get("direct", "").strip()
+        file = request.files.get("subtitle_file")
         name = request.form.get("subtitle", "")
-        subtitle = selected_file(name, SUBTITLE_SUFFIXES) if name else None
         stream = request.form.get("stream", "")
+        if sum(bool(source) for source in (file and file.filename, name, stream)) > 1:
+            raise IntakeError("فقط یکی از سه منبع زیرنویس را انتخاب کنید.")
+        if file and file.filename:
+            uploaded = store_subtitle(file)
+            subtitle = uploaded
+        else:
+            subtitle = selected_file(name, SUBTITLE_SUFFIXES) if name else None
+        if magnet or direct:
+            return register(db, anime_id, number, subtitle=subtitle,
+                            magnet=magnet or None, direct_url=direct or None)
+        video = selected_file(request.form.get("video", ""), VIDEO_SUFFIXES)
         return register(db, anime_id, number, video, subtitle, int(stream) if stream else None)
 
     result = change("episode_intake", None, submit,
+                    lambda error: str(error) if isinstance(error, IntakeError) else
                     "قسمت ثبت نشد. انیمه، شماره و فایل‌ها را بررسی کنید و فقط یک منبع زیرنویس انتخاب کنید.")
     if result is None:
+        if uploaded:
+            uploaded.unlink(missing_ok=True)
         return intake_form(request.form), 422
     flash("قسمت ثبت شده است؛ وضعیت پردازش را در همین صفحه ببینید.", "success")
     return redirect(url_for("content.episode", episode_id=result), code=303)
@@ -382,7 +428,8 @@ def intake_form(values=None):
             SELECT id,title_en FROM animes
             WHERE {active_title_sql("animes.id")} ORDER BY id DESC
         """).fetchall()
-    return render_template("intake.html", animes=animes, files=inbox_files(), values=values or {})
+    return render_template("intake.html", animes=animes, files=inbox_files(), values=values or {},
+                           upload_limit_mb=subtitle_upload_limit() // (1024 * 1024))
 
 
 @content.get("/episode/<int:episode_id>")

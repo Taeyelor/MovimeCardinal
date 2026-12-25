@@ -14,7 +14,7 @@
 <section class="card">
   <div class="panel-heading"><h2>وضعیت تولید</h2>{% if not info[7] %}<a href="{{ url_for('content.episode', episode_id=episode_id) }}">تازه‌سازی وضعیت</a>{% endif %}</div>
   <ol class="steps" data-live-block="episode-steps" aria-live="polite"{% if live.active %} data-live-active{% endif %}>
-  {% set step_items = ([('download','دانلود', info[8] == 'ready')] if info[10] == 'torrent' else []) + [('intake','ورود فایل',info[3]),('translate','ترجمه',info[4]),('proofread','ویرایش فارسی',info[5]),('render','رندر',info[2] != 'pending'),('publish','انتشار',info[7])] %}
+  {% set step_items = ([('download','دانلود', info[8] == 'ready')] if info[10] in ('torrent', 'direct') else []) + [('intake','ورود فایل',info[3]),('translate','ترجمه',info[4]),('proofread','ویرایش فارسی',info[5]),('render','رندر',info[2] != 'pending'),('publish','انتشار',info[7])] %}
   {% for kind, label, done in step_items %}
     {% set job_status, error, percent, detail = states.get(kind, ('pending', none, none, none)) %}
     <li><span class="step-dot" aria-hidden="true">{{ loop.index }}</span><strong>{{ label }}</strong>

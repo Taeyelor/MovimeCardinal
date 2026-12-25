@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from 'ui.html' import badge, back %}
+{% block title %}تأیید انتشار گروهی · Cardinal{% endblock %}
+{% block content %}
+{{ back(back_url, 'فهرست انتشار') }}
+<div class="page-heading"><div><p class="eyebrow">تلگرام</p>
+<h1>تأیید انتشار گروهی</h1>
+<p>{% if eligible %}{{ eligible|length }} مورد برای ثبت درخواست انتشار آماده است.{% else %}هیچ‌یک از موارد انتخاب‌شده اکنون واجد شرایط نیست.{% endif %}</p></div>
+{% if eligible %}{{ badge('ready') }}{% endif %}
+</div>
+<section class="card">
+  <h2>موارد واجد شرایط</h2>
+  <ul class="resource-list">
+  {% for item in statuses if item.eligible %}
+    <li class="bulk-row">
+      <span class="bulk-check"><span class="bulk-spacer" aria-hidden="true"></span></span>
+      <span class="bulk-main"><a href="{{ url_for('publications.episode', episode_id=item.id) }}">{{ item.label }}{{ badge('ready') }}</a></span>
+    </li>
+  {% endfor %}
+  </ul>
+  {% set invalid = statuses|rejectattr('eligible')|list %}
+  {% if invalid %}
+    <h2>موارد نامعتبر</h2>
+    <p>این موارد از ثبت گروهی کنار گذاشته می‌شوند.</p>
+    <ul class="resource-list">
+    {% for item in invalid %}
+      <li class="bulk-row">
+        <span class="bulk-check"><span class="bulk-spacer" aria-hidden="true"></span></span>
+        <span class="bulk-main">
+          <a href="{{ url_for('publications.episode', episode_id=item.id) }}">{{ item.label }}</a>
+          <small class="muted bulk-reason">{{ item.reason }}</small>
+        </span>
+      </li>
+    {% endfor %}
+    </ul>
+  {% endif %}
+  {% if eligible %}
+  <form method="post" action="{{ url_for('publications.bulk_request') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="state" value="{{ 'ready' if only_ready else '' }}">
+    <input type="hidden" name="page" value="{{ page }}">
+    {% for item in eligible %}<input type="hidden" name="episode_id" value="{{ item.id }}">{% endfor %}
+    <button>تأیید و ثبت درخواست انتشار برای {{ eligible|length }} مورد</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

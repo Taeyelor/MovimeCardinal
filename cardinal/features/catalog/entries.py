@@ -175,6 +175,16 @@ def save_links(connection, anime_id, targets, labels, removed):
         """, (anime_id, target, label, position))
 
 
+def link_blocker_reason(channel, chat_id, state, message):
+    if state is None:
+        return "هنوز منتشر نشده"
+    if channel != chat_id:
+        return "در کانال دیگری ثبت شده"
+    if state != "sent" or message is None:
+        return "ارسال هنوز قطعی نیست"
+    return None
+
+
 def publication_links(connection, anime_id, chat_id):
     links, blockers = [], []
     for anime_title, label, channel, state, message in connection.execute(f"""
@@ -185,17 +195,28 @@ def publication_links(connection, anime_id, chat_id):
           AND {active_title_sql("l.target_anime_id")}
         ORDER BY l.position
     """, (anime_id,)):
-        if state is None:
-            reason = "هنوز منتشر نشده"
-        elif channel != chat_id:
-            reason = "در کانال دیگری ثبت شده"
-        elif state != "sent" or message is None:
-            reason = "ارسال هنوز قطعی نیست"
-        else:
+        reason = link_blocker_reason(channel, chat_id, state, message)
+        if reason is None:
             links.append((label, message))
             continue
         blockers.append(f"{anime_title} — {reason}")
     return links, blockers
+
+
+def publication_link_blockers(connection, anime_ids, chat_id):
+    blockers = {}
+    for anime_id, anime_title, label, channel, state, message in connection.execute(f"""
+        SELECT l.anime_id, coalesce(a.title_fa,a.title_en), l.label, p.chat_id,p.state,p.message_id
+        FROM anime_links l JOIN animes a ON a.id=l.target_anime_id
+        LEFT JOIN telegram_publications p ON p.publication_key='anime:' || a.id
+        WHERE l.anime_id=ANY(%s)
+          AND {active_title_sql("l.target_anime_id")}
+        ORDER BY l.anime_id, l.position
+    """, (list(anime_ids),)):
+        reason = link_blocker_reason(channel, chat_id, state, message)
+        if reason is not None:
+            blockers.setdefault(anime_id, []).append(f"{anime_title} — {reason}")
+    return blockers
 
 
 def require_publication_links(connection, anime_id, chat_id):

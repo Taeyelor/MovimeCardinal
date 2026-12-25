@@ -225,7 +225,7 @@ def cleanup_source(connection, episode_id):
     row = connection.execute("""
         SELECT source_origin, download_dir FROM episodes WHERE id = %s
     """, (episode_id,)).fetchone()
-    if not row or row[0] != "torrent" or not row[1]:
+    if not row or row[0] not in {"torrent", "direct"} or not row[1]:
         return
     directory = Path(row[1]).resolve()
     root = download_root()
